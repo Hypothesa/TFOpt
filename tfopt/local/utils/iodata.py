@@ -16,7 +16,8 @@ def min_max_normalize(df, custom_max=None):
         pd.DataFrame: Normalized DataFrame with same shape.
     """
     df = df.copy()
-    time_cols = [col for col in df.columns if col.startswith("x")]
+    from tfopt.processing.timecols import time_columns
+    time_cols = time_columns(df.columns, ("GeneID", "Psite"))
     data = df[time_cols].to_numpy(dtype=float)
 
     row_min = np.min(data, axis=1, keepdims=True)
@@ -51,7 +52,8 @@ def load_expression_data(filename=None):
     # Exists often
     # df = min_max_normalize(df)
     gene_ids = df["GeneID"].astype(str).tolist()
-    time_cols = [col for col in df.columns if col != "GeneID"]
+    from tfopt.processing.timecols import time_columns
+    time_cols = time_columns(df.columns, ("GeneID",), what="input3")
     expression_matrix = df[time_cols].to_numpy(dtype=float)
     return gene_ids, expression_matrix, time_cols
 

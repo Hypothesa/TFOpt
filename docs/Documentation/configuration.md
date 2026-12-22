@@ -94,9 +94,8 @@ Aliases: `l-bfgs-b` → `lbfgsb`, `projectedgradient` → `projected-gradient`, 
 and `trust-constr` are rejected with an error (the SciPy driver is named `scipy-slsqp`); there are no silent
 substitutions and no evolutionary methods.
 
-The JAXopt methods are approximate for the production problem: it is ill-conditioned (condition number about 6.5e5
-on the feasible directions), and projected-gradient, accelerated projected-gradient and L-BFGS-B did not converge at
-tol 1e-7 on the shipped inputs, while `scipy-slsqp` converged with the KKT conditions verified (see
+The JAXopt methods are approximate: when several regulators have similar series the problem is ill-conditioned, and
+they may stop before the optimum. Check the KKT verdict of the run, or use `scipy-slsqp` (see
 [TF Optimization](tfopt/README.md#solvers)). MAE (1) and elastic net (5) are nonsmooth: the quasi-Newton methods
 refuse them unless `allow_nonsmooth = true`.
 

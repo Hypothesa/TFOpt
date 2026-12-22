@@ -1,5 +1,8 @@
 # TF base series and time alignment (design note, T6/T6c)
 
+The first part describes the model, for any dataset. The sections on the two defects and the runs are history: they quote
+numbers of TFOpt's original dataset, which is not part of the repository, and the two control options exist to reproduce it.
+
 This note records the approved model of a TF's activity (DECISIONS_T6, owner decision) and the two defects it
 corrects. Only the regulator base series $X_i$ and the time alignment of input1 changed. The objective, the
 constraints and the bounds are unchanged.
@@ -30,7 +33,8 @@ $$
 + \lambda_1\lVert\beta\rVert_1 + \lambda_2\lVert\beta\rVert_2^2
 $$
 
-This is loss_type 5, unchanged. As before, the regularisation acts on the β block.
+This was loss_type 5 at the time of this note; its penalty is now scaled to the data ([Metrics](../metrics.md)). The regularisation
+acts on the β block.
 
 The constraints are $\sum_i \alpha_{ji} = 1$ and $0 \le \alpha_{ji} \le 1$ per target, over real edges only. For each TF,
 $\beta_{i0} + \sum_s \beta_{is} = 1$ within the configured β bounds.

@@ -30,7 +30,7 @@ $$\hat R_j(t)=\max\Big(0,\sum_{i}\alpha_{ji}\big[\beta_{i0}X_i(t)+\sum_s\beta_{i
 
 $X_i$ is the TF's input1 protein row, else its input3 mRNA; $S_{is}$ are its own input1 phosphosites. β may be
 negative within its bounds; padded regulator slots are fixed to zero. The default objective is `loss_type` 5 (MSE plus
-an elastic-net penalty on β) and the default solver is SciPy SLSQP with the constraints and bounds as exact
+an elastic-net penalty on β, scaled to the data) and the default solver is SciPy SLSQP with the constraints and bounds as exact
 constraints and analytic JAX gradients (`scipy-slsqp`), run from 64 seeded starts with jitter 0.10, with feasibility
 and KKT diagnostics. TFOpt shares KinOpt's architecture and developer workflow; its signals, parameters and diagnostics
 are TF-specific. See [TF Optimization](https://bibymaths.github.io/TFOpt/Documentation/tfopt/README.html) and the
@@ -85,7 +85,7 @@ Residuals, Observed, Estimated, Optimization Results, KKT Diagnostics, KKT Multi
 
 | Setting | Default |
 |---|---|
-| `method` | `scipy-slsqp` (exact constraints). The JAXopt methods (`lbfgsb`, `projected-gradient`, `non-negative`, `unconstrained`) are approximate for the production problem |
+| `method` | `scipy-slsqp` (exact constraints). The JAXopt methods (`lbfgsb`, `projected-gradient`, `non-negative`, `unconstrained`) are approximate: they may stop before the optimum when the problem is ill-conditioned |
 | `n_starts`, `jitter_scale` | 64, 0.10 |
 | `seed`, `start_seed` | 123, 0 |
 | `loss_type` | 5 (elastic net) |

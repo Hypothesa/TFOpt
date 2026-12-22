@@ -598,7 +598,7 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     from tfopt.local.exporter.plotout import plot_estimated_vs_observed, plot_multistart_summary_runtime_overlay
     from tfopt.local.exporter.sheetutils import (export_multistart_results, export_to_ode_data_dir,
                                                  save_multistart_solutions_npz, save_results_to_excel, workbook_order)
-    from tfopt.local.objfn.minfn import compute_predictions, objective_
+    from tfopt.local.objfn.minfn import LOSS_VERSION, compute_predictions, objective_, penalty_scale
     from tfopt.local.opt.optrun import multistart_config, run_optimizer, run_optimizer_multistart, \
         _get_constraint_violation
     from tfopt.local.optcon.feasibility import ParameterGeometry
@@ -724,7 +724,9 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
 
     metrics = fit_metrics(expression_matrix, predictions)
     data_loss = float(objective(final_x, loss_type if loss_type < 5 else 0))
-    diagnostics = {'data_fitting_loss': data_loss, 'regularization_loss': result.fun - data_loss,
+    loss_record = {'loss_version': LOSS_VERSION,
+                   'penalty_scale': float(penalty_scale(expression_matrix, T_use)) if loss_type in (5, 6) else None}
+    diagnostics = {**loss_record, 'data_fitting_loss': data_loss, 'regularization_loss': result.fun - data_loss,
                    'constraint_penalty': 0., 'total_penalized_objective': result.penalized_fun,
                    'start_seed': c.start_seed, 'prediction_transform': transform, 'n_starts': cfg.n_starts,
                    'jitter_frac': cfg.jitter_frac, 'seed': cfg.seed, 'n_jobs': cfg.n_jobs,
@@ -765,6 +767,7 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
         'genes': prepared.genes,
         'tf_sources': {k: sum(v == k for v in tf_sources.values()) for k in ('protein', 'mrna', 'first_site')},
         'negative_predictions': negative,
+        'loss': {'type': loss_type, 'name': LOSS_TYPES[loss_type], **loss_record},
         'kkt': {'source': kkt.source, 'passed': kkt.passed, 'conditions': kkt.conditions.to_dict(orient='records')},
     }
     (out_dir / 'run_config.json').write_text(json.dumps(provenance, indent=2, default=str))

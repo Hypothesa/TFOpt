@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Scale the penalty of losses 5 (the default) and 6 by the variance of the observed series (`loss_version` 2), so that the weights no longer depend on the size of the changes. Results of the default loss change slightly, more where the changes are small; `loss_type = 0` is unchanged.
+
 - Add a read-only TFOpt Streamlit dashboard and shared scientific readout, Fréchet, visualization and diagram interfaces based on the pinned KinOpt reference.
 - Add optional Pixi visualization dependencies/tasks and audit remaining standalone root/runtime references.
 - Update maintained contributor attribution to Philomina Lillie Normann while retaining Abhinav Mishra and @Normann-BPh.

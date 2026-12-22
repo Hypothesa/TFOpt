@@ -136,7 +136,8 @@ methods, regulator masks and reproducibility settings without changing positiona
 
 - The prediction is clipped at zero in both the objective and the report (the original report did not clip).
 - Padded regulator slots are fixed to zero; they never contribute or absorb α (padded-α allocation fix).
-- Loss codes 0–6 keep their formulas, mean normalization and 1e-6 regularization coefficients; JAX float64 replaces
+- Loss codes 0–6 keep their formulas, mean normalization and 1e-6 regularization coefficients. The penalty of 5 and 6 is
+  now scaled by the variance of the data ([Metrics](metrics.md)); JAX float64 replaces
   the Numba objective, checked against values captured from the original (see [Testing](testing.md)).
 - T6/T6c ([TF Base Series](tfopt/tf_series.md)): the TF base series is the input1 protein row, else the TF's mRNA,
   and input1 series are taken at the RNA times by actual time. The former rules remain available as

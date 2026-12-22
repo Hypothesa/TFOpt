@@ -363,10 +363,22 @@ def test_the_study_shared_with_kinopt_and_phoskintime(tmp_path):
     assert m["network_provenance"]["edges_file"] == "edges.parquet" and m["values"]["input1"]["value_type"] == "mixed"
 
 
-def test_the_second_shared_study_gives_the_weights_it_was_made_with(tmp_path):
-    """``ecosystem_study_2``: TFs that share their targets, one a repressor. The curves follow from known weights."""
+@pytest.mark.parametrize("size", [1, 0.1])
+def test_the_second_shared_study_gives_the_weights_it_was_made_with(tmp_path, size):
+    """``ecosystem_study_2``: TFs that share their targets, one a repressor. The curves follow from known weights,
+    also when every change from the first time is ``size`` times as large (both groups of weights sum to 1)."""
     from pathlib import Path
     folder = shutil.copytree(Path(__file__).parent / "fixtures" / "ecosystem_study_2", tmp_path / "study")
+
+    def smaller(log2):
+        def change(f):
+            t = _times(f)
+            v = 1 + size * ((2 ** f[t] if log2 else f[t]) - 1)
+            f[t] = np.log2(v) if log2 else v
+            return f
+        return change
+    if size != 1:
+        _edit(folder, protein=smaller(False), phospho=smaller(False), mrna=smaller(True))
     result = api.run(api.load_study(folder), quiet=True)
     assert result.accepted
     book = api.read_results(result.results_dir).sheets

@@ -1,8 +1,8 @@
 """Local solvers with explicit feasibility and convergence reporting.
 
 scipy-slsqp (default; SciPy SLSQP driver, exact constraints, analytic JAX gradients; tfopt.local.opt.slsqp) and the
-JAXopt methods (lbfgsb, projected-gradient, non-negative, unconstrained), which are approximate for the shipped problem:
-it is ill-conditioned (condition number about 6.5e5 on the feasible directions) and they do not converge at tol 1e-7.
+JAXopt methods (lbfgsb, projected-gradient, non-negative, unconstrained), which are approximate: when
+several regulators have similar series the problem is ill-conditioned, and they may stop before the optimum.
 """
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -24,7 +24,7 @@ ACCEPTANCE_TOL = 1e-10
 
 #: Method names (as KinOpt): scipy-slsqp keeps the constraints exactly with SciPy SLSQP and analytic JAX gradients;
 #: the JAXopt methods enforce them exactly by projection or parameterisation but are approximate (not converged at
-#: tol 1e-7) for the ill-conditioned shipped problem.
+#: tol 1e-7) for ill-conditioned problems.
 METHODS = ('scipy-slsqp', 'lbfgsb', 'projected-gradient', 'non-negative', 'unconstrained')
 
 

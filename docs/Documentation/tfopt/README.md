@@ -21,7 +21,7 @@ $$
   (padded regulator slots are fixed to zero and never absorb α); $\beta$ between `lower_bound` and `upper_bound` with
   $\beta_{i0} + \sum_s \beta_{is} = 1$ for every TF. β may be negative. A TF without sites has a single β fixed at 1.
 - The objective is the loss between the observed target series and $\hat R_j(t)$ at the RNA times; the default is
-  `loss_type` 5 (MSE plus an elastic-net penalty on β, see [Metrics](../metrics.md)). The clip at zero (the default
+  `loss_type` 5 (MSE plus an elastic-net penalty on β, scaled to the data, see [Metrics](../metrics.md)). The clip at zero (the default
   `prediction_transform`) is the same function in the objective and in the Estimated sheet.
 
 The parameter vector is α (target-major, padded to the largest regulator count) followed by β (TF-major: the
@@ -106,11 +106,10 @@ The default `scipy-slsqp` runs SciPy SLSQP with the exact equality constraints (
 finite differences are not used. Starts run in parallel worker processes (`n_jobs`, `threads_per_worker`); each start
 keeps its draw, and parallel results are identical to sequential ones.
 
-The JAXopt methods remain available and are approximate for the production problem. At a projected-gradient iterate on
-the shipped inputs, the Hessian restricted to the feasible directions has eigenvalues from 1.8e-6 to 1.16 (condition
-number about 6.5e5, one slightly negative eigenvalue); projected-gradient, accelerated projected-gradient and
-L-BFGS-B did not converge at tol 1e-7, while `scipy-slsqp` converged with the KKT conditions verified (record of
-DECISIONS_T6, `diagnostics_t6/T6_SOLVER_REPORT.md`).
+The JAXopt methods remain available and are approximate. When several regulators have similar series, the problem is
+ill-conditioned on the feasible directions, and the first-order methods may stop before the optimum. The KKT verdict of
+the run shows it. (TFOpt's original dataset was such a case, which is why `scipy-slsqp` became the default: record of
+DECISIONS_T6, `diagnostics_t6/T6_SOLVER_REPORT.md`.)
 
 - `lbfgsb` optimizes box variables through a sequential bounded allocation, which keeps the groups exact. Success
   requires solver convergence and an original-parameter projected-gradient infinity norm ≤ `tol`, with finite

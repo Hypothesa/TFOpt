@@ -70,7 +70,7 @@ read automatically:
 ```toml
 [tfopt]
 n_starts = 16
-condition = "EGF"
+condition = "treated"
 ```
 
 The file has the format of a `--config` file, without inputs and paths. `--config other.toml` replaces it, and options on

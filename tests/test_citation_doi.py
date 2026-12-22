@@ -6,22 +6,23 @@ import pytest
 yaml = pytest.importorskip("yaml")
 ROOT = Path(__file__).resolve().parents[1]
 CONCEPT_DOI = "10.5281/zenodo.24690567"
-V0_2_0_DOI = "10.5281/zenodo.24690568"  # version DOI of 0.2.0; that of 0.3.0 exists after its release
+VERSION_DOIS = {"0.2.0": "10.5281/zenodo.24690568", "0.3.0": "10.5281/zenodo.25543058"}  # one exists only after its release
 
 
 def test_citation_cff_has_the_doi():
     cff = yaml.safe_load((ROOT / "CITATION.cff").read_text())
     assert cff["doi"] == CONCEPT_DOI
-    assert cff["version"] == "0.3.0"
+    assert cff["version"] == "0.3.1"
     assert {"type": "doi", "value": CONCEPT_DOI, "description": "TFOpt (all versions)"} in cff["identifiers"]
-    assert {"type": "doi", "value": V0_2_0_DOI, "description": "TFOpt 0.2.0"} in cff["identifiers"]
+    for version, doi in VERSION_DOIS.items():
+        assert {"type": "doi", "value": doi, "description": f"TFOpt {version}"} in cff["identifiers"]
 
 
-def test_readme_and_docs_name_the_current_version_doi():
+def test_readme_and_docs_name_the_latest_version_doi():
     for path in ("README.md", "docs/index.md"):
         text = (ROOT / path).read_text()
         assert f"https://doi.org/{CONCEPT_DOI}" in text, path
-        assert f"https://doi.org/{V0_2_0_DOI}" in text and "0.2.0" in text, path
+        assert f"https://doi.org/{VERSION_DOIS['0.3.0']}" in text and "0.3.0" in text, path
 
 
 def test_readme_has_the_doi_badge():

@@ -13,6 +13,7 @@ import hashlib
 import io
 import json
 import logging
+import os
 import shutil
 import uuid
 import zipfile
@@ -471,6 +472,57 @@ def _copy_network(folder: Path, rc, warnings) -> dict:
     return {**record, "storage": "copy", "manifest": "provenance/network/manifest.json"}
 
 
+def _shared_paths(rc) -> dict:
+    """The run's file paths as a bundle records them: {path as recorded, and its absolute form: path to write}.
+
+    A bundle is made to be shared, so it names no folder of the user's computer, and the same study gives the same
+    ``config_sha256`` anywhere. A path is written relative to the study folder, or without one to the folder that holds the
+    results folder; a path outside that folder is reduced to its last part. run_config.json in the results folder
+    keeps the full paths: the analyses read the inputs from them."""
+    from tfopt.api import _PATH_FIELDS
+    cfg = rc["config"]
+    given = [cfg.get(k) for k in _PATH_FIELDS] + [i["path"] for i in rc["inputs"]] + [rc.get("network_folder")]
+    if cfg.get("study"):
+        base = Path(os.path.abspath(cfg["study"]))
+        base = base.parent if base.is_file() else base
+    else:
+        base = Path(os.path.abspath(cfg["results_dir"])).parent
+    shared = {str(base): "."}
+    for path in filter(None, given):
+        full = Path(os.path.abspath(path))
+        shared[str(path)] = shared[str(full)] = (full.relative_to(base).as_posix() if full.is_relative_to(base)
+                                                 else full.name)
+    return shared
+
+
+def _with_shared_paths(value, shared):
+    """`value` (JSON) with every string that is one of the run's paths replaced as `shared` says."""
+    if isinstance(value, dict):
+        return {k: _with_shared_paths(v, shared) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_with_shared_paths(v, shared) for v in value]
+    return shared.get(value, value) if isinstance(value, str) and os.path.isabs(value) else value
+
+
+def _record_with_shared_paths(rc, shared) -> dict:
+    """run_config.json for the bundle. The path settings are replaced also where they were given relative."""
+    from tfopt.api import _PATH_FIELDS
+    rc = _with_shared_paths(rc, shared)
+    rc["config"].update({k: shared.get(rc["config"][k], rc["config"][k]) for k in _PATH_FIELDS if rc["config"].get(k)})
+    rc["inputs"] = [{**i, "path": shared.get(i["path"], i["path"])} for i in rc["inputs"]]
+    if rc.get("network_folder"):
+        rc["network_folder"] = shared.get(rc["network_folder"], rc["network_folder"])
+    return rc
+
+
+def _log_with_shared_paths(text: str, shared) -> str:
+    """The log with the run's absolute paths replaced, the longest first."""
+    for path in sorted(filter(os.path.isabs, shared), key=len, reverse=True):
+        if path != os.sep:
+            text = text.replace(path, shared[path])
+    return text
+
+
 def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MAX_INPUT_BYTES) -> Path:
     """Write a run bundle for a results folder (the folder's own files are not changed).
 
@@ -495,6 +547,8 @@ def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MA
     contract = load_contract()
     tables, ctx = build_tables(results_dir)
     rc = ctx["run_config"]
+    shared = _shared_paths(rc)
+    public = _record_with_shared_paths(rc, shared)   # what the bundle records; rc has the paths to read from
     missing, skipped, warnings = ctx["missing"], ctx["skipped"], ctx["warnings"]
 
     staging = out.with_name(out.name + f".partial-{uuid.uuid4().hex[:8]}")
@@ -509,8 +563,8 @@ def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MA
         # provenance
         prov = staging / "provenance"
         shutil.copy2(ctx["workbook"], prov / ctx["workbook"].name)
-        (prov / "run_config.json").write_text(json.dumps(rc, indent=2, default=str))
-        (prov / "config_resolved.json").write_text(json.dumps(rc["config"], indent=2, default=str))
+        (prov / "run_config.json").write_text(json.dumps(public, indent=2, default=str))
+        (prov / "config_resolved.json").write_text(json.dumps(public["config"], indent=2, default=str))
         diag = results_dir / "diagnostics.json"
         if diag.exists():
             shutil.copy2(diag, prov / "diagnostics.json")
@@ -518,7 +572,8 @@ def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MA
         if logs:
             (prov / "logs").mkdir()
             for log in logs:
-                shutil.copy2(log, prov / "logs" / log.name)
+                text = _log_with_shared_paths(log.read_text(encoding="utf-8", errors="replace"), shared)
+                (prov / "logs" / log.name).write_text(text, encoding="utf-8")
         else:
             missing.append({"item": "logs", "reason": "no log files in the results folder"})
         _write_starts(prov / "General", results_dir, ctx, missing)
@@ -607,7 +662,7 @@ def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MA
             missing.append({"item": "resim", "reason": "input1 or input3 not available or changed since the run"})
 
         git = rc.get("git") or {}
-        cfg_json = json.dumps(rc["config"], sort_keys=True, default=str).encode()
+        cfg_json = json.dumps(public["config"], sort_keys=True, default=str).encode()
         seeds = rc.get("seeds", {})
         manifest = {
             "bundle_schema": BUNDLE_SCHEMA,
@@ -621,7 +676,7 @@ def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MA
             "model": {"model_id": "tfopt-local", "variant": rc["config"]["prediction_transform"],
                       "description": "TF weights alpha (mRNA <- TF) and TF-component weights beta (TF-level term "
                                      f"and phosphosites), fitted by {rc['config']['method']}"},
-            "config": rc["config"],
+            "config": public["config"],
             "config_sha256": hashlib.sha256(cfg_json).hexdigest(),
             "parameter_order_sha256": hashlib.sha256("\n".join(ctx["param_labels"]).encode()).hexdigest(),
             "seeds": {"start_seed": int(seeds.get("start_seed", rc["config"]["start_seed"])),

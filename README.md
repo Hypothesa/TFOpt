@@ -131,8 +131,8 @@ migration record.
 
 Cite TFOpt with [CITATION.cff](CITATION.cff) or its Zenodo DOI
 [doi:10.5281/zenodo.24690567](https://doi.org/10.5281/zenodo.24690567) (all versions; resolves to the latest).
-Each release is archived on Zenodo with its own DOI; 0.2.0 is
-[doi:10.5281/zenodo.24690568](https://doi.org/10.5281/zenodo.24690568).
+Each release is archived on Zenodo with its own DOI; 0.3.0 is
+[doi:10.5281/zenodo.25543058](https://doi.org/10.5281/zenodo.25543058).
 
 ## License
 

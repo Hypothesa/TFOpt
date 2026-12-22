@@ -9,7 +9,7 @@ command line, the library and the GUI give identical results.
 
 | Command | What it does | Library |
 |---|---|---|
-| `tfopt example FOLDER [--n-starts N] [--separate-files]` | Writes the synthetic example study: `data.xlsx`, `network/` and `config.toml` (generated from a fixed seed). With `--separate-files`: `config.toml`, `data/input1.csv`, `data/input3.csv` and `data/network/` | `tfopt.examples.write_example_study`, `write_example` |
+| `tfopt example FOLDER [--n-starts N] [--separate-files]` | Writes the synthetic example study: `data.xlsx`, `network/` and `tfopt.toml` (generated from a fixed seed). With `--separate-files`: `config.toml`, `data/input1.csv`, `data/input3.csv` and `data/network/` | `tfopt.examples.write_example_study`, `write_example` |
 | `tfopt ids-input STUDY` | Writes the study's `ids_input.csv` for `ptmweave map` | `tfopt.processing.study.entities` |
 | `tfopt ids-input [--input1 F] [--input3 F] [--input4 F] [--out CSV]` | Writes the entity table for `ptmweave map --key key` | `tfopt.processing.ids.ids_input` |
 | `tfopt convert-input4 INPUT4 --out FOLDER [--ids CSV] [--licence TEXT] [--redistributable]` | Writes a former `input4.csv` as a ptmweave network folder; exit status 2 on an error | `tfopt.processing.ptmweave_net.convert_input4` |
@@ -21,7 +21,7 @@ command line, the library and the GUI give identical results.
 | `tfopt figures RESULTS_DIR [--out DIR] [--readout-dir DIR] [--formats png svg pdf]` | Draws the readout figures (TF load, dominance, removal effects, signed edges, fit quality) | `tfopt.fitanalysis.figures.make_figures` |
 | `tfopt network RESULTS_DIR [--out HTML] [--mode contribution\|alpha\|knockout]` | Writes the TF → mRNA network as a self-contained interactive HTML page (needs gravis: `pixi run -e viz`) | `tfopt.fitanalysis.networks` |
 | `tfopt similarity RESULTS_DIR [--out CSV] [--raw-time]` | Writes the discrete Fréchet distance between observed and estimated series per target, and a summary | `tfopt.analysis.curve_similarity` |
-| `tfopt diagram [--config PATH] [--out DIR] [--psites 0,2] [--format png]` | Draws the model diagram and the constraint diagram with the configured β bounds (needs Graphviz and pydot: `pixi run -e viz`) | `tfopt.analysis.diagrams` |
+| `tfopt diagram [STUDY] [--config PATH] [--out DIR] [--psites 0,2] [--format png]` | Draws the model diagram and the constraint diagram with the configured β bounds (needs Graphviz and pydot: `pixi run -e viz`) | `tfopt.analysis.diagrams` |
 | `tfopt app [options]` | Starts the GUI (as `tfopt-app`) | `tfopt.app` |
 | `tfopt --version` | Prints the version | `tfopt.__version__` |
 
@@ -33,8 +33,7 @@ late windows, default 3), `--bound-tol` (tolerance of the at-bound flags, defaul
 ## `tfopt run`
 
 `tfopt run my_study` reads a study folder; see [Inputs](inputs.md). Its results go to `my_study/results_tfopt`. Settings come
-from the `[tfopt]` table of the study's `config.toml` if it has one, else from the defaults. With `--config` they come from
-that file. The input options below cannot be combined with a study folder.
+from the study's `tfopt.toml` if it has one, else from the defaults. With `--config` they come from that file instead. The input options below cannot be combined with a study folder.
 
 Without a folder, `tfopt run` reads a `config.toml` (the file given with `--config`; else `TFOPT_CONFIG`; else, in a clone, the repository's) and
 applies the options given on the command line:

@@ -242,6 +242,7 @@
         "ptmweave_version",
         "input_sha256",
         "edges_sha256",
+        "edges_file",
         "files_sha256",
         "licences",
         "sources",
@@ -267,6 +268,13 @@
         },
         "edges_sha256": {
           "$ref": "#/$defs/sha256"
+        },
+        "edges_file": {
+          "type": "string",
+          "enum": [
+            "edges.parquet",
+            "edges.csv"
+          ]
         },
         "files_sha256": {
           "type": "object"

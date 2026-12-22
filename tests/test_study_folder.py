@@ -88,18 +88,39 @@ def test_the_command_fits_a_study_and_leaves_its_files_alone(study, tmp_path):
     m = checked.manifest
     assert m["study"]["layers"]["phospho"]["sheet"] == "phospho" and m["study"]["files_sha256"]["data.xlsx"]
     assert [(i["name"], i["path"]) for i in m["source_inputs"]] == [("data", "provenance/inputs/data.xlsx")]
+    net = m["network_provenance"]
+    assert net["edges_file"] == "edges.parquet"
+    assert net["edges_sha256"] == hashlib.sha256((study / "network/edges.parquet").read_bytes()).hexdigest()
     assert m["network_provenance"]["storage"] == "copy" and m["time"]["input1"]["time_unit"] == "min"
     with zipfile.ZipFile(bundle) as z:
         assert any(n.endswith("provenance/network/manifest.json") for n in z.namelist())
     assert main(["readout", str(out)]) == 0
 
 
-def test_config_toml_of_a_study_is_the_study(study):
-    c = api.load_config(study / "config.toml")
+def test_settings_come_from_tfopt_toml_and_config_replaces_it(study, tmp_path):
+    settings = study / "tfopt.toml"
+    c = api.load_study(study)
     assert c.study == study and c.n_starts == 2 and c.results_dir == study / "results_tfopt" and c.input1 is None
-    (study / "config.toml").unlink()
-    c = api.load_study(study, n_starts=3)
-    assert c.n_starts == 3 and c.method == "scipy-slsqp" and prepare_study(study)
+    assert "tfopt.toml" in prepare_study(study).study["files_sha256"]
+    assert api.load_study(study, n_starts=3).n_starts == 3
+    other = tmp_path / "other.toml"      # the same format; it replaces the file as a whole
+    other.write_text("[tfopt]\nmaxiter = 77\n")
+    c = api.load_config(other, study=study)
+    assert (c.maxiter, c.n_starts, c.method, c.results_dir) == (77, 64, "scipy-slsqp", study / "results_tfopt")
+    for text, what in (('[tfopt]\nnetwork = "x"\n', "network"), ('[tfopt]\nn_starts = 2\n[paths]\nresults_dir = "r"\n', "paths"),
+                       ("n_starts = 2\n", "n_starts")):
+        settings.write_text(text)
+        with pytest.raises(ValueError, match=f"{what} cannot be set here"):
+            api.load_study(study)
+    settings.unlink()
+    assert api.load_study(study).n_starts == 64
+    config = study / "config.toml"       # PhosKinTime's file
+    config.write_text('[study]\nname = "s"\n[networkmodel]\nn_starts = 1\n')
+    c = api.load_config(config)
+    assert c.study == study and c.n_starts == 64
+    config.write_text('[study]\nname = "s"\n[tfopt]\nn_starts = 1\n')
+    with pytest.raises(ValueError, match="tfopt.toml"):
+        api.load_study(study)
     with pytest.raises(ValueError, match="holds every input"):
         api.RunConfig(study=study, time_unit="min")
     with pytest.raises(ValueError, match="condition"):
@@ -145,7 +166,7 @@ def test_units_and_value_types_differ_per_sheet(study):
 
 def test_declarations_are_required_and_must_agree(study):
     config = study / "config.toml"
-    text = config.read_text()
+    text = '[study]\nname = "s"\n'
     config.write_text(text + '\n[study.sources.mrna]\ntime_unit = "h"\n')
     with pytest.raises(StudyError, match="time_unit is 'min' in meta sheet and 'h'"):
         prepare_study(study)
@@ -271,7 +292,7 @@ def _answer(study, statuses=None):
 def test_names_are_mapped_by_the_studys_id_table(study):
     ref = prepare_study(study)
     _named(study)
-    with pytest.raises(StudyError, match="ids-input"):
+    with pytest.raises(StudyError, match="phoskintime study map"):
         prepare_study(study)
     assert main(["ids-input", str(study)]) == 0
     asked = pd.read_csv(study / "ids_input.csv", dtype=str, keep_default_na=False)
@@ -285,7 +306,7 @@ def test_names_are_mapped_by_the_studys_id_table(study):
     assert p.unresolved.to_dict("records") == [{"table": "input3", "input": "NOPE", "status": "unknown",
                                                 "reason": "no such gene"}]
     _edit(study, mrna=lambda f: f.iloc[:-1])
-    with pytest.raises(StudyError, match="does not list the entities"):
+    with pytest.raises(StudyError, match=r"does not list the data's entities \(0 new, 1 gone, e.g. \('NOPE'.*run phoskintime study map"):
         prepare_study(study)
 
 
@@ -304,8 +325,7 @@ def test_ptm_id_wins_and_must_agree(study):
 
 def test_network_by_reference(study, tmp_path):
     config = study / "config.toml"
-    config.write_text(config.read_text().replace("[study]\n", '[study]\nnetwork_storage = "reference"\n'
-                                                              'network_build = "ptmweave build entities.csv -o network"\n'))
+    config.write_text('[study]\nnetwork_storage = "reference"\nnetwork_build = "ptmweave build entities.csv -o network"\n')
     c = api.load_study(study, plots=False, fit_analysis=False, report=False, results_dir=tmp_path / "r")
     result = api.run(c, quiet=True)
     checked = check_bundle(result.bundle)
@@ -319,6 +339,28 @@ def test_network_by_reference(study, tmp_path):
     (study / "network/edges.parquet").unlink()
     with pytest.raises(StudyError, match="ptmweave build entities.csv"):
         prepare_study(study)
+
+
+def test_a_network_with_fewer_edges_than_its_manifest_says_is_refused(study):
+    path = study / "network/edges.parquet"
+    pd.read_parquet(path).iloc[1:].to_parquet(path, index=False)
+    with pytest.raises(ValueError, match="the manifest says"):
+        prepare_study(study)
+
+
+def test_the_study_shared_with_kinopt_and_phoskintime(tmp_path):
+    """``tests/fixtures/ecosystem_study`` (KinOpt's repository holds the same files); ``tools/ecosystem_check.py`` runs all
+    three tools on it. One target only, with the default plots."""
+    from pathlib import Path
+    folder = shutil.copytree(Path(__file__).parent / "fixtures" / "ecosystem_study", tmp_path / "study")
+    before = _hashes(folder)
+    result = api.run(api.load_study(folder), quiet=True)
+    assert result.accepted and {k: v for k, v in _hashes(folder).items() if not k.startswith("results")} == before
+    beta = api.read_results(result.results_dir).sheets["Beta Values"]
+    np.testing.assert_allclose(beta["Value"], [1.25, -0.25], atol=1e-3)   # the weights the mRNA was made from
+    m = check_bundle(result.bundle).manifest
+    assert m["network_provenance"]["edges_sha256"] == before["network/edges.parquet"]
+    assert m["network_provenance"]["edges_file"] == "edges.parquet" and m["values"]["input1"]["value_type"] == "mixed"
 
 
 def test_a_study_without_a_network_or_outside_paths_is_refused(study, tmp_path):

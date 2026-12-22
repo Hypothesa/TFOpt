@@ -70,6 +70,11 @@ def read_network(folder) -> dict:
                               ("edges", edges, {"source_id", "target_id", "edge_type", "sign", "source_db"})):
         if need - set(table.columns):
             raise NetworkError(f"network {folder}: {name} lack {sorted(need - set(table.columns))}")
+    for name, table in (("nodes", nodes), ("edges", edges)):
+        said = (manifest.get("counts") or {}).get(name)
+        if said != len(table):
+            raise NetworkError(f"network {folder}: {len(table)} {name}, the manifest says {said}; the table was changed "
+                               "after the network was built")
     for db in sorted(set(map(str, edges["source_db"]))):
         if "score_kind" not in ((manifest.get("sources") or {}).get(db) or {}):
             raise NetworkError(f"network {folder}: the manifest gives no sources.{db}.score_kind; a score is read with "
@@ -120,9 +125,11 @@ def tf_edges(net: dict):
     nodes = net["nodes"]
     genes = {str(i): str(g) for i, g in zip(nodes["id"], nodes["gene"]) if "-" not in str(i) and pd.notna(g) and str(g)}
     files = {name: sha256(p) for name, p in net["files"].items()}
+    edges_file = next(name for name in files if name.startswith("edges."))
     record = {"format": FORMAT, "ptmweave_version": manifest.get("ptmweave_version"),
               "input_sha256": manifest["input"]["sha256"],
-              "edges_sha256": next(h for name, h in files.items() if name.startswith("edges.")),
+              # The bytes of the edge table read (edges.parquet if present, else edges.csv). PhosKinTime compares them
+              "edges_sha256": files[edges_file], "edges_file": edges_file,
               "files_sha256": files, "licences": manifest["licences"], "sources": by_source,
               "edges_used": int(len(edges)), "edges_left_out": left,
               "sign_conflicts": sum(len(k) > 1 for k in known.values()), "score_used_as_weight": False,

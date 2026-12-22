@@ -166,8 +166,8 @@ class _Handler(BaseHTTPRequestHandler):
                 data = self.rfile.read(length)
                 saved = s.save_upload(role, filename, data)
                 out = {"path": saved, "bytes": len(data)}
-                if role == "study" and (s.resolve(saved) / "config.toml").exists():
-                    out["settings"] = s.config_settings(f"{saved}/config.toml")
+                if role == "study":
+                    out["settings"] = s.config_settings(saved)
                 if role == "config":
                     try:
                         out["settings"] = s.config_settings(saved)

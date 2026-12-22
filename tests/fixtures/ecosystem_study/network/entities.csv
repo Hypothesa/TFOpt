@@ -1,0 +1,5 @@
+gene,residue,position,ptm
+SUBB,S,8,phospho
+SUBB,T,13,phospho
+TFC,S,20,phospho
+NOPE1,,,

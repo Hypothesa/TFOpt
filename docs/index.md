@@ -85,7 +85,7 @@ pixi install            # in a clone; `pip install tfopt` once a release is publ
 ## Use cases
 
 Each path below runs on the synthetic example that ships with TFOpt: `tfopt example <folder>` writes a study folder
-(`data.xlsx`, `network/`, `config.toml`) generated from a fixed seed (four TFs, four targets: a TF with a protein row and sites,
+(`data.xlsx`, `network/`, `tfopt.toml`) generated from a fixed seed (four TFs, four targets: a TF with a protein row and sites,
 one with a protein row only, one with sites but no protein row, whose mRNA is used, and one with no series, which is
 dropped). The targets are computed from known α and β, so a fit recovers them; the values are not biology. All three
 are run by the test suite exactly as shown here.

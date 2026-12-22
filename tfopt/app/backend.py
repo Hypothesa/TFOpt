@@ -37,7 +37,7 @@ ROLE_SUFFIXES = {"study": ".zip", "input1": ".csv", "input3": ".csv", "network":
 #: The separate files a run needs without a study folder; ``ids`` is optional.
 INPUT_ROLES = ("input1", "input3", "network")
 #: Files read from an uploaded study zip, besides its network/ folder.
-_STUDY_FILES = ("data.xlsx", "config.toml", "mechanism.toml", "ids.csv", "ids_input.csv")
+_STUDY_FILES = ("data.xlsx", "tfopt.toml", "config.toml", "mechanism.toml", "ids.csv", "ids_input.csv")
 #: Files read from an uploaded network zip, and the largest total size they may unpack to (times the upload limit).
 _NETWORK_FILES = ("manifest.json", "nodes.parquet", "nodes.csv", "edges.parquet", "edges.csv",
                   "network_reference.json")
@@ -126,7 +126,7 @@ def _settings_of(path, label, inputs=True) -> dict:
     from tfopt import api
     try:
         try:
-            cfg = api.load_config(path)
+            cfg = api.load_study(path) if Path(path).is_dir() else api.load_config(path)
         except ValueError:
             if inputs:
                 raise
@@ -224,7 +224,7 @@ class Session:
     def _save_study(self, target: Path, data: bytes) -> None:
         """Unpack a zipped study folder into ``target``; its content is checked by the validation step."""
         def check(folder):
-            _settings_of(folder / "config.toml", "config.toml") if (folder / "config.toml").exists() else None
+            _settings_of(folder, "the study's tfopt.toml")
         self._unpack(target, data, "data.xlsx", (*_STUDY_FILES, *(f"network/{f}" for f in _NETWORK_FILES)), check, "study folder")
 
     def _unpack(self, target: Path, data: bytes, marker: str, names, check, what: str) -> None:
@@ -276,7 +276,7 @@ class Session:
             ValueError: The file is not valid TOML, lacks a declaration or has an unsupported value.
         """
         path = self.resolve(relative)
-        if not path.is_file():
+        if not path.exists():
             raise PathError(f"{relative} does not exist")
         return _settings_of(path, relative)
 
@@ -286,7 +286,7 @@ class Session:
         target = self.resolve("inputs/study")
         shutil.rmtree(target, ignore_errors=True)
         write_example_study(target)
-        return {"files": {"study": self._rel(target)}, "settings": self.config_settings("inputs/study/config.toml")}
+        return {"files": {"study": self._rel(target)}, "settings": self.config_settings("inputs/study")}
 
     def use_example_files(self) -> dict:
         """Copy the example as separate files (``tfopt.examples.write_example``) into ``inputs/``.

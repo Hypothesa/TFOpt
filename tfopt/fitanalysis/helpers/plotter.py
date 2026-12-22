@@ -8,6 +8,7 @@ from scipy.stats import entropy
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 from sklearn.cluster import KMeans
+import logging
 
 import matplotlib
 
@@ -258,7 +259,12 @@ class Plotter:
     def plot_pca(self):
         """
         Plots a PCA (Principal Component Analysis) of the observed and estimated values.
+
+        Two components and three clusters need at least three targets; with fewer the plot is left out.
         """
+        if min(self.df_est.shape) < 2 or len(self.df_est) < 3:
+            logging.getLogger('tfopt').info("PCA plot left out: %d target(s), three are needed", len(self.df_est))
+            return
         # Standardize the data
         scaler = StandardScaler()
         scaled_data = scaler.fit_transform(self.df_est)

@@ -5,7 +5,8 @@ my_study/
   data.xlsx       # sheets mrna, protein, phospho (one column per time) and meta (time_unit, value_type, baseline)
   network/        # a ptmweave network (ptmweave-network/1); its tf->gene edges are fitted
   ids.csv         # optional, with ids_input.csv: ids of the entities given by name
-  config.toml     # optional: [study] (PhosKinTime's keys) and [tfopt] (TFOpt's settings)
+  tfopt.toml      # optional: TFOpt's settings ([tfopt])
+  config.toml     # optional: PhosKinTime's; TFOpt reads its [study] table
   mechanism.toml  # optional: its [[observables]] say which sheet feeds which layer
 ```
 
@@ -35,6 +36,8 @@ from tfopt.processing.timecols import format_time, parse_time_header, time_colum
 
 CONFIG, MECHANISM, DATA, NETWORK = "config.toml", "mechanism.toml", "data.xlsx", "network"
 IDS_INPUT, IDS = "ids_input.csv", "ids.csv"
+#: TFOpt's own settings in a study folder.
+SETTINGS = "tfopt.toml"
 IDS_COLUMNS = ["protein", "gene", "residue", "position", "ptm"]
 REFERENCE = "network_reference.json"
 #: Layers of a study, whether their rows are sites, and the model's table they go to.
@@ -290,15 +293,18 @@ def _id_table(layout):
     asked, answered = root / IDS_INPUT, root / IDS
     if not asked.is_file() and not answered.is_file():
         return None
-    again = f"write {IDS_INPUT} again (`tfopt ids-input {root}` or `phoskintime study map {root}`) and map it with ptmweave"
+    again = f"run phoskintime study map {root}"  # PhosKinTime's words (its study.mapping), as in KinOpt
     if not (asked.is_file() and answered.is_file()):
         raise StudyError(f"{root}: {IDS_INPUT} and {IDS} go together; {again}")
     given = pd.read_csv(asked, dtype=str, keep_default_na=False)
     if list(given.columns) != IDS_COLUMNS:
         raise StudyError(f"{asked}: columns {', '.join(given.columns)}; expected {', '.join(IDS_COLUMNS)}")
     keys = [tuple(r) for r in given.itertuples(index=False, name=None)]
-    if set(keys) != {tuple(r) for r in _entities(layout).itertuples(index=False, name=None)}:
-        raise StudyError(f"{asked} does not list the entities of {layout['data'].name}; {again}")
+    want = {tuple(r) for r in _entities(layout).itertuples(index=False, name=None)}
+    if set(keys) != want:
+        new, gone = sorted(want - set(keys)), sorted(set(keys) - want)
+        raise StudyError(f"{asked} does not list the data's entities ({len(new)} new, {len(gone)} gone, e.g. "
+                         f"{(new or gone)[0]}); {again}")
     table = pd.read_csv(answered, dtype=str, keep_default_na=False)
     if {"input_row", "id", "gene", "status", "reason"} - set(table.columns) or len(table) != len(keys):
         raise StudyError(f"{answered} is not the output of ptmweave map for {IDS_INPUT}; {again}")
@@ -509,7 +515,7 @@ def prepare_study(path, condition=None) -> Prepared:
             first = next((x for x in left if x[0] == name), None)
             raise StudyError(f"{layout['data'].name}: no usable series in {' and '.join(layers)}"
                              + (f" (first: {first[1]}, {first[3]})" if first else "")
-                             + f". If the rows hold gene names, write {IDS_INPUT} with `tfopt ids-input {layout['root']}`")
+                             + f". If the rows hold gene names, run phoskintime study map {layout['root']}")
         tables[name] = (pd.DataFrame(rows), grid)
     decl = {}
     for name, layers in (("input1", ms), ("input3", ["mrna"])):
@@ -517,6 +523,8 @@ def prepare_study(path, condition=None) -> Prepared:
         same = all(x == d[0] for x in d)
         decl[name] = d[0] if same else {"time_unit": "min", "value_type": "mixed", "baseline": None}
     files = {k: layout[k] for k in ("data", "config", "mechanism") if layout[k] is not None}
+    if (layout["root"] / SETTINGS).is_file():
+        files["settings"] = layout["root"] / SETTINGS
     if table is not None:
         files.update(ids=layout["root"] / IDS, ids_input=layout["root"] / IDS_INPUT)
     study = {"name": layout["name"], "condition": condition, "conditions": found, "layers": record,

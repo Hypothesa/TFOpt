@@ -110,7 +110,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--redistributable', action='store_true',
                    help='the licence allows redistribution, so run bundles may copy the network (needs --licence)')
 
-    p = sub.add_parser('example', help='write the synthetic example study folder (data.xlsx, network/, config.toml)')
+    p = sub.add_parser('example', help='write the synthetic example study folder (data.xlsx, network/, tfopt.toml)')
     p.add_argument('folder', type=Path)
     p.add_argument('--separate-files', action='store_true',
                    help='write the inputs as separate files (config.toml, two CSV files, a network) instead')
@@ -156,6 +156,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--raw-time', action='store_true', help='use minutes instead of time normalized to [0, 1]')
 
     p = sub.add_parser('diagram', help='model diagrams: TF contributions and constraints (needs Graphviz and pydot)')
+    _add_study(p)
     _add_config(p)
     p.add_argument('--out', type=Path, default=Path('.'), help='output folder (default: the working directory)')
     p.add_argument('--psites', default='0,2', help='comma-separated illustrative site counts, one per TF')
@@ -280,9 +281,8 @@ def _similarity(args) -> int:
 
 
 def _diagram(args) -> int:
-    from tfopt import api
     from tfopt.analysis.diagrams import make_tfopt_constraints_graph_dot, make_tfopt_diagram_dot
-    config = api.load_config(args.config)
+    config = _config(args, {})
     counts = [int(n) for n in args.psites.split(',')]
     options = dict(tf_psites=counts, n_tfs=len(counts), lower_bound=config.lower_bound,
                    upper_bound=config.upper_bound, dpi=args.dpi)

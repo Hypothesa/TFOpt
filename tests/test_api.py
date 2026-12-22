@@ -117,14 +117,14 @@ def test_command_line_end_to_end(tmp_path):
     assert v.returncode == 0 and v.stdout.strip() == f'tfopt {__version__}'
     ex = _tfopt('example', tmp_path / 'ex', '--n-starts', '2')
     assert ex.returncode == 0, ex.stderr
-    cfg = tmp_path / 'ex/config.toml'
+    cfg = tmp_path / 'ex'
     assert _tfopt('example', tmp_path / 'ex').returncode != 0                     # never overwrites
     files = _tfopt('example', tmp_path / 'files', '--separate-files')
     assert files.returncode == 0 and (tmp_path / 'files/data/input1.csv').exists()
     assert _tfopt('validate', '--config', tmp_path / 'files/config.toml').returncode == 0
-    val = _tfopt('validate', '--config', cfg)
+    val = _tfopt('validate', cfg)
     assert val.returncode == 0 and '[ok     ] coverage' in val.stdout and 'TF without series' in val.stdout
-    run = _tfopt('run', '--config', cfg, '--no-plots', '--no-report', '--no-bundle', '--n-jobs', '1')
+    run = _tfopt('run', cfg, '--no-plots', '--no-report', '--no-bundle', '--n-jobs', '1')
     assert run.returncode == 0, run.stderr[-3000:]
     assert 'accepted' in run.stdout
     out = tmp_path / 'ex/results_tfopt'
@@ -161,8 +161,8 @@ def test_absorbed_script_commands(tmp_path):
     """The former scripts/ are tfopt subcommands: readout (with its options), figures, network, similarity
     (--raw-time and the summary) and diagram."""
     assert _tfopt('example', tmp_path / 'ex', '--n-starts', '2').returncode == 0
-    cfg = tmp_path / 'ex/config.toml'
-    assert _tfopt('run', '--config', cfg, '--no-plots', '--no-report', '--no-bundle').returncode == 0
+    cfg = tmp_path / 'ex'
+    assert _tfopt('run', cfg, '--no-plots', '--no-report', '--no-bundle').returncode == 0
     out = tmp_path / 'ex/results_tfopt'
     r = _tfopt('readout', out, '--early', '2', '--late', '2', '--bound-tol', '1e-4', '--renormalize-alpha')
     assert r.returncode == 0, r.stderr[-2000:]
@@ -181,7 +181,7 @@ def test_absorbed_script_commands(tmp_path):
         n = _tfopt('network', out)
         assert n.returncode == 1 and 'needs gravis' in n.stderr
     import shutil
-    d = _tfopt('diagram', '--config', cfg, '--out', tmp_path / 'diag', '--format', 'svg')
+    d = _tfopt('diagram', cfg, '--out', tmp_path / 'diag', '--format', 'svg')
     import importlib.util
     if shutil.which('dot') and importlib.util.find_spec('pydot'):
         assert d.returncode == 0 and (tmp_path / 'diag/tfopt_diagram.svg').exists()
@@ -194,13 +194,13 @@ def test_run_needs_no_discoverable_config(tmp_path):
     fall back to the configured defaults (found by the clean-install smoke test)."""
     env = {'TFOPT_CONFIG': str(tmp_path / 'missing' / 'config.toml'), 'PYTHONPATH': str(ROOT)}
     assert _tfopt('example', tmp_path / 'ex', '--n-starts', '2', env=env).returncode == 0
-    run = _tfopt('run', '--config', tmp_path / 'ex/config.toml', '--no-plots', env=env, cwd=tmp_path)
+    run = _tfopt('run', tmp_path / 'ex', '--no-plots', env=env, cwd=tmp_path)
     assert run.returncode == 0, run.stderr[-3000:]
     check = _tfopt('bundle', '--check', tmp_path / 'ex/results_tfopt/results_tfopt.tfopt.zip', env=env, cwd=tmp_path)
     assert check.returncode == 0 and ': ok' in check.stdout, check.stdout + check.stderr
-    code = ('from tfopt import api; c = api.load_config(r"%s", n_starts=1, plots=False, report=False, bundle=False,'
+    code = ('from tfopt import api; c = api.load_study(r"%s", n_starts=1, plots=False, report=False, bundle=False,'
             ' results_dir=r"%s"); r = api.run(c, quiet=True); print("ok", r.success)'
-            % (tmp_path / 'ex/config.toml', tmp_path / 'lib'))
+            % (tmp_path / 'ex', tmp_path / 'lib'))
     lib = subprocess.run([sys.executable, '-c', code], cwd=tmp_path, capture_output=True, text=True,
                          env={**os.environ, 'PYTHONPATH': str(ROOT), 'MPLBACKEND': 'Agg', **env})
     assert lib.returncode == 0 and 'ok True' in lib.stdout, lib.stderr[-3000:]

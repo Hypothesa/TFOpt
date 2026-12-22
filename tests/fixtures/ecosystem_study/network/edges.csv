@@ -1,0 +1,8 @@
+source_id,target_id,edge_type,sign,score,evidence_class,source_db,db_version,reference,licence
+Q9ZZA1,Q9ZZB2-S-8-phospho,enzyme->site,1,3.0,curated,omnipath,example-1,PMID:1;PMID:2,CC BY 4.0
+Q9ZZA1,Q9ZZB2-T-13-phospho,enzyme->site,1,0.0,predicted,omnipath,example-1,,CC BY 4.0
+Q9ZZD4,Q9ZZB2-S-8-phospho,enzyme->site,-1,1.0,curated,omnipath,example-1,PMID:3,CC BY 4.0
+Q9ZZA1,Q9ZZC3,protein-protein,0,1.0,high-throughput,omnipath,example-1,PMID:5,CC BY 4.0
+Q9ZZB2,Q9ZZD4,protein-protein,0,0.0,predicted,omnipath,example-1,,CC BY 4.0
+Q9ZZB2-S-8-phospho,Q9ZZB2-T-13-phospho,ptm<->ptm,0,,co-evolution,ptmcode,example-1,,CC BY-NC-SA 3.0
+Q9ZZC3,Q9ZZB2,tf->gene,-1,2.0,curated,omnipath,example-1,PMID:4,CC BY 4.0

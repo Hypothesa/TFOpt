@@ -1,6 +1,8 @@
 # TFOpt
 
-TFOpt is independent. TFOpt and KinOpt are architectural twins with distinct scientific formulations. Preserve the TF protein/phosphosite model, alpha/beta meanings, input schemas and reporting contracts; do not rewrite them as kinase models.
+TFOpt is independent. TFOpt and KinOpt are architectural twins with distinct scientific formulations. Preserve the TF protein/phosphosite model, alpha/beta meanings, the input contract and reporting contracts; do not rewrite them as kinase models.
+
+Input contract: the study folder of PhosKinTime (its `docs/ecosystem/CONTRACTS.md`, sections 1 to 5), read by `tfopt/processing/study.py`: `data.xlsx`, `network/`, and optionally `ids_input.csv` with `ids.csv`, `mechanism.toml` and `tfopt.toml` (TFOpt's settings). TFOpt never writes into the user's study files, and the folder's `config.toml` is PhosKinTime's. The separate files (input1, input3 and a network folder, with declared units and value types) remain supported as the legacy route. The old schemas (positional `x1..xN` columns, `input4.csv`, undeclared units) are refused.
 
 ## Development
 

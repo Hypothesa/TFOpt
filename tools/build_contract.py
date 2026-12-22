@@ -253,11 +253,12 @@ MANIFEST_SCHEMA = {
         "source_inputs": {"type": "array", "items": _input(["input1", "input3", "data", "ids"])},
         "network_provenance": {
             "type": "object",
-            "required": ["format", "ptmweave_version", "input_sha256", "edges_sha256", "files_sha256", "licences", "sources",
+            "required": ["format", "ptmweave_version", "input_sha256", "edges_sha256", "edges_file", "files_sha256", "licences", "sources",
                          "edges_used", "edges_left_out", "score_used_as_weight", "storage", "manifest"],
             "properties": {"format": {"type": "string", "const": "ptmweave-network/1"},
                            "ptmweave_version": {"type": ["string", "null"]},
                            "input_sha256": {"$ref": "#/$defs/sha256"}, "edges_sha256": {"$ref": "#/$defs/sha256"},
+                           "edges_file": {"type": "string", "enum": ["edges.parquet", "edges.csv"]},
                            "files_sha256": {"type": "object"},
                            "licences": {"type": "object", "required": ["licences", "non_commercial",
                                                                        "no_redistribution"]},

@@ -1,7 +1,8 @@
 # Configuration Reference
 
-For a [study folder](inputs.md) (`tfopt run my_study`), settings are optional: the keys of `[tfopt]` below that are not
-inputs may stand in the study's own `config.toml`, and each one left out has the default of `RunConfig`. In any other
+For a [study folder](inputs.md) (`tfopt run my_study`), settings are optional: `tfopt.toml` in the folder is read
+automatically. It has the `[tfopt]` table below without the input keys, and each setting left out has the default of
+`RunConfig`. `--config` replaces it. In any other
 `config.toml`, `study = "<folder>"` in `[tfopt]` names a study folder in place of the input keys, and `condition` names
 the condition to fit.
 

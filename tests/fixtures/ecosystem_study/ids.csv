@@ -1,0 +1,10 @@
+input_row,input,id,accession,gene,residue,position,ptm,status,reason
+1,KINA,Q9ZZA1,Q9ZZA1,KINA,,,,ok,
+2,Q9ZZA1,Q9ZZA1,Q9ZZA1,KINA,,,,ok,
+3,Q9ZZB2 S8 phospho,Q9ZZB2-S-8-phospho,Q9ZZB2,SUBB,S,8,phospho,ok,
+4,Q9ZZB2 T13 phospho,Q9ZZB2-T-13-phospho,Q9ZZB2,SUBB,T,13,phospho,ok,
+5,Q9ZZB2,Q9ZZB2,Q9ZZB2,SUBB,,,,ok,
+6,Q9ZZC3 S20 phospho,Q9ZZC3-S-20-phospho,Q9ZZC3,TFC,S,20,phospho,ok,
+7,Q9ZZC3,Q9ZZC3,Q9ZZC3,TFC,,,,ok,
+8,SUBB,Q9ZZB2,Q9ZZB2,SUBB,,,,ok,
+9,TFC,Q9ZZC3,Q9ZZC3,TFC,,,,ok,

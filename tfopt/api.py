@@ -220,9 +220,9 @@ def load_config(path=None, **overrides) -> RunConfig:
     get `LEGACY_DEFAULTS` (the earlier tfopt-local behaviour), then the `RunConfig` defaults. ``jitter_frac`` is
     accepted for ``jitter_scale``.
 
-    A config.toml with a ``[study]`` table and no input of its own is that of a study folder: the folder is the input,
-    ``[tfopt]`` may hold settings, and what it does not set has the `RunConfig` default. ``[tfopt] study = "<folder>"``
-    names a study elsewhere.
+    ``[tfopt] study = "<folder>"`` names a study folder in place of the input keys; what the file does not set then has
+    the `RunConfig` default. A config.toml with a ``[study]`` table and no input for TFOpt is PhosKinTime's, of a study
+    folder: that folder is read by `load_study`.
 
     Args:
         path (str | Path | None): The config.toml. If None, the one ``config_loader`` finds (``--conf``,
@@ -257,18 +257,15 @@ def load_config(path=None, **overrides) -> RunConfig:
     if study is None and not any(overrides.get(k) is not None for k in FILE_SETTINGS):
         if tf.get('study'):
             study = root / tf['study']
-        elif isinstance(raw.get('study'), dict) and not files_given:  # the config.toml of a study folder
-            study = root
+        elif isinstance(raw.get('study'), dict) and not files_given:  # PhosKinTime's config.toml of a study folder
+            return load_study(root, **overrides)
         if study is not None and files_given:
             raise ValueError(f"{path}: [tfopt] sets study and {', '.join(files_given)}; a study folder holds every input")
     if study is not None:
-        own = Path(study).resolve() == root and isinstance(raw.get('study'), dict)
         skip = {*FILE_SETTINGS, 'study', 'results_dir', 'copy_to_ode_data_dir', 'input4'}
         values = {f.name: tf[f.name] for f in dataclasses.fields(RunConfig) if f.name in tf and f.name not in skip}
-        if not own:
-            if paths.get('results_dir'):
-                values['results_dir'] = root / paths['results_dir']
-            values = {**LEGACY_DEFAULTS, **values}
+        if paths.get('results_dir'):
+            values['results_dir'] = root / paths['results_dir']
         if tf.get('copy_to_ode_data_dir'):
             values['copy_to_ode_data_dir'] = root / paths.get('ode_data_dir', 'data/ode')
         return RunConfig(**{**values, **overrides, 'study': study})
@@ -330,8 +327,10 @@ class ValidationReport:
 
 
 def load_study(folder, **overrides) -> RunConfig:
-    """The RunConfig of a study folder: the settings of its config.toml's ``[tfopt]`` table, if it has one, then the
-    `RunConfig` defaults.
+    """The RunConfig of a study folder: the settings of its ``tfopt.toml``, if it has one, then the `RunConfig` defaults.
+
+    ``tfopt.toml`` has the ``[tfopt]`` table of a TFOpt config.toml, without inputs and paths: the folder decides those.
+    The folder's config.toml is PhosKinTime's and holds no TFOpt settings.
 
     Args:
         folder (str | Path): The study folder.
@@ -339,13 +338,22 @@ def load_study(folder, **overrides) -> RunConfig:
 
     Raises:
         TypeError: An override is not a `RunConfig` field.
-        ValueError: The folder does not exist, or a setting has an unsupported value.
+        ValueError: The folder does not exist, tfopt.toml sets an input or a path, config.toml has a ``[tfopt]`` table,
+            or a setting has an unsupported value.
     """
-    from tfopt.processing.study import study_root
+    from tfopt.processing.study import CONFIG, SETTINGS, study_root
     root = study_root(folder)
-    config = root / 'config.toml'
-    if config.is_file() and isinstance(tomllib.loads(config.read_text(encoding='utf-8')).get('study'), dict):
-        return load_config(config, **{**overrides, 'study': root})
+    config, settings = root / CONFIG, root / SETTINGS
+    if config.is_file() and 'tfopt' in tomllib.loads(config.read_text(encoding='utf-8')):
+        raise ValueError(f"{config} has a [tfopt] table; it is PhosKinTime's file. Put TFOpt's settings into {settings}")
+    if settings.is_file():
+        raw = tomllib.loads(settings.read_text(encoding='utf-8'))
+        tf = {**(raw.get('tfopt') or {}), **(((raw.get('tfopt') or {}).get('modes') or {}).get('local') or {})}
+        bad = sorted(set(raw) - {'tfopt'}) + sorted(set(tf) & {*FILE_SETTINGS, 'input4', 'study', 'results_dir'})
+        if bad:
+            raise ValueError(f"{settings}: {', '.join(bad)} cannot be set here; it holds the settings in a [tfopt] table, "
+                             "and the study folder decides the inputs and paths")
+        return load_config(settings, **{**overrides, 'study': root})
     return RunConfig(**{**overrides, 'study': root})
 
 
@@ -696,7 +704,7 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     git = _git_info()
     metadata = {'tool': 'TFOpt', 'version': __version__, 'git_commit': git['commit'],
                 'network_format': net['format'], 'network_input_sha256': net['input_sha256'],
-                'network_edges_sha256': net['edges_sha256'],
+                'network_edges_sha256': net['edges_sha256'], 'network_edges_file': net['edges_file'],
                 'network_licences': '; '.join(net['licences'].get('licences', [])),
                 'network_non_commercial': net['licences'].get('non_commercial'),
                 'network_no_redistribution': net['licences'].get('no_redistribution'),

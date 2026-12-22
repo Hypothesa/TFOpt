@@ -169,7 +169,7 @@ async function upload(input) {
     clearOther(role);
     markUploaded(role, r.path, `${file.name} → ${r.path} (${r.bytes.toLocaleString()} bytes)`);
     if (r.settings || role === 'study') applyLoaded(r.settings || {});
-    msg('#inputs-msg', r.settings ? 'ok' : '', r.settings ? 'Settings read from its config.toml.' : '');
+    msg('#inputs-msg', r.settings ? 'ok' : '', r.settings ? 'Settings read.' : '');
   } catch (e) {
     delete state.uploaded[role];
     status.textContent = '';

@@ -1,7 +1,7 @@
 """A small synthetic example project, shipped with TFOpt, for trying the command line, the library and the GUI.
 
 ``write_example_study(folder)`` (or ``tfopt example <folder>``) writes a study folder: ``data.xlsx`` and ``network/``, with
-a ``config.toml`` using few starts. ``write_example(folder)`` writes the same data as separate files: ``data/input1.csv`` (TF protein and phosphosite
+a ``tfopt.toml`` using few starts. ``write_example(folder)`` writes the same data as separate files: ``data/input1.csv`` (TF protein and phosphosite
 series), ``data/input3.csv`` (mRNA series) and ``data/network/`` (a ptmweave-network/1 folder with the TF → target
 edges), with a ``config.toml`` using few starts, so a full run takes seconds. It shows every case of TFOpt's model: a
 TF with a protein row and sites (TFA), with a protein row only (TFB), with sites but no protein row (TFC: its mRNA is
@@ -13,11 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-_STUDY_CONFIG = """# TFOpt example study (written by `tfopt example`).
-[study]
-name = "{name}"
-
-# Settings of TFOpt; every one not given here has its default.
+_STUDY_SETTINGS = """# TFOpt's settings for this study (written by `tfopt example`); every one not given here has its default.
 [tfopt]
 loss_type = 0
 n_starts = {n_starts}
@@ -145,17 +141,17 @@ def write_example(folder, n_starts=4) -> Path:
 
 
 def write_example_study(folder, n_starts=4) -> Path:
-    """Write the example as a study folder (``data.xlsx``, ``network/``, ``config.toml``); returns the folder.
+    """Write the example as a study folder (``data.xlsx``, ``network/``, ``tfopt.toml``); returns the folder.
 
     Raises:
-        FileExistsError: The folder has a data.xlsx or a config.toml (nothing is overwritten).
+        FileExistsError: The folder has a data.xlsx or a tfopt.toml (nothing is overwritten).
     """
     import shutil
     import tempfile
 
     import pandas as pd
     folder = Path(folder)
-    for name in ("data.xlsx", "config.toml"):
+    for name in ("data.xlsx", "tfopt.toml"):
         if (folder / name).exists():
             raise FileExistsError(f"{folder / name} exists; choose an empty folder")
     folder.mkdir(parents=True, exist_ok=True)
@@ -173,5 +169,5 @@ def write_example_study(folder, n_starts=4) -> Path:
             book, sheet_name="meta", index=False)
     with tempfile.TemporaryDirectory() as tmp:
         shutil.copytree(example_inputs(tmp)["network"], folder / "network")
-    (folder / "config.toml").write_text(_STUDY_CONFIG.format(name=folder.name, n_starts=int(n_starts)))
+    (folder / "tfopt.toml").write_text(_STUDY_SETTINGS.format(n_starts=int(n_starts)))
     return folder

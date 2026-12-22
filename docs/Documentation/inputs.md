@@ -7,7 +7,8 @@ my_study/
 ├── data.xlsx        # sheets mrna, protein, phospho and meta
 ├── network/         # a ptmweave network folder
 ├── ids.csv          # optional, with ids_input.csv: only if the rows hold gene names
-├── config.toml      # optional: [study], and [tfopt] for TFOpt's settings
+├── tfopt.toml       # optional: TFOpt's settings
+├── config.toml      # optional: PhosKinTime's; TFOpt reads its [study] table
 └── mechanism.toml   # optional: its [[observables]] name other sheets
 ```
 
@@ -48,19 +49,23 @@ TFOpt refuses with a clear message: a layer read from a ptmcurve bundle, a study
 layer, and a network stored by reference whose tables are not in the folder. For the last one, the message shows the
 command that builds it.
 
+**Open issue: ptmcurve layers.** PhosKinTime reads them; TFOpt does not yet. It would read the rows of `observations.csv` with
+`used = true` and take fold changes at the reference time, as PhosKinTime does.
+
 ## Gene names instead of accessions
 
 ```bash
-tfopt ids-input my_study                                          # writes my_study/ids_input.csv
-ptmweave map my_study/ids_input.csv -o my_study/ids.csv
+phoskintime study map my_study       # writes ids_input.csv and ids.csv with ptmweave
 ```
 
-`phoskintime study map my_study` does both steps and writes the same files. If the rows of `data.xlsx` change, repeat the
-step: TFOpt refuses an id table that does not list the same entities.
+Without PhosKinTime, `tfopt ids-input my_study` writes the same `ids_input.csv`, and
+`ptmweave map my_study/ids_input.csv -o my_study/ids.csv` maps it. If the rows of any sheet change, repeat the step: an id
+table that does not list the same entities is refused, as in PhosKinTime and KinOpt.
 
 ## Settings
 
-Every setting has a default. Change one with an option (`--n-starts 16`), or in the study's `config.toml`:
+Every setting has a default. Change one with an option (`--n-starts 16`), or in `tfopt.toml` in the study folder, which is
+read automatically:
 
 ```toml
 [tfopt]
@@ -68,7 +73,9 @@ n_starts = 16
 condition = "EGF"
 ```
 
-See [Configuration](configuration.md). The paths of the inputs are not settings of a study.
+The file has the format of a `--config` file, without inputs and paths. `--config other.toml` replaces it, and options on
+the command line win over both. The study's `config.toml` belongs to PhosKinTime: a `[tfopt]` table there is refused. See
+[Configuration](configuration.md).
 
 ## Separate files
 
@@ -138,7 +145,8 @@ edges, as before.
 - **Provenance.** The run records the network's `input.sha256`, the sha256 of its files and its licence summary. They are in
   `run_config.json`, the workbook's `Metadata` sheet and the bundle.
 - **`input.sha256` is the hash of the entity list the network was built from.** Two networks built from one list share it.
-  `edges_sha256` tells them apart.
+  `edges_sha256` tells them apart: it is the sha256 of the edge table that was read (`edges_file`: `edges.parquet` if
+  present, else `edges.csv`). PhosKinTime compares it with the study's network and refuses a result of another network.
 - **No redistribution.** If a source's licence does not allow it, the bundle refers to the network by sha256 and copies
   neither its files nor the edge table. The weight tables still name the TF → target pairs that were fitted. Check the
   licence before you share such a bundle.

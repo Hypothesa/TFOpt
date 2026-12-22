@@ -398,8 +398,8 @@ def test_a_study_folder_is_the_one_upload(tmp_path):
         assert code == 200 and up["path"] == "inputs/study" and up["settings"]["n_starts"] == 2
         kept = sorted(p.relative_to(session.workdir / "inputs/study").as_posix()
                       for p in (session.workdir / "inputs/study").rglob("*") if p.is_file())
-        assert kept == ["config.toml", "data.xlsx", "network/edges.parquet", "network/manifest.json",
-                        "network/nodes.parquet"]
+        assert kept == ["data.xlsx", "network/edges.parquet", "network/manifest.json", "network/nodes.parquet",
+                        "tfopt.toml"]
         assert not list(tmp_path.rglob("evil.csv"))
         code, body = _api(base, session, "/api/validate", {"inputs": {"study": up["path"]}, "settings": up["settings"]})
         assert code == 200 and json.loads(body)["ok"]

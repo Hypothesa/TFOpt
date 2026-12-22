@@ -95,3 +95,10 @@ exhausts its iteration budget reports failure.
 **Limits.** No production biological dataset and no macOS runtime were validated with these runs. Local convergence
 does not prove global optimality or unique identifiability; MAE/L1 and the clip are nonsmooth. JAXopt prints an
 upstream maintenance deprecation warning, and the retained plotting methods emit upstream Matplotlib/Seaborn warnings.
+
+## The three tools together
+
+`tests/fixtures/ecosystem_study/` is one invented study on ptmweave's example network. KinOpt's repository holds the same
+files. `tools/ecosystem_check.py` runs KinOpt, TFOpt and PhosKinTime on it, each in its own environment. It checks that they
+read the same numbers, and that PhosKinTime accepts both bundles and refuses those of another network. It is not part of the
+test suite, because it needs all three installations.

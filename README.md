@@ -57,7 +57,7 @@ The input is one folder, the study folder of PhosKinTime:
 - `data.xlsx`: sheets `mrna`, `protein` and `phospho` with one column per time, and `meta` with the time unit and the kind of
   value of each sheet (TFOpt assumes neither).
 - `network/`: a [ptmweave](https://github.com/bibymaths/ptmweave) network; its `tf->gene` edges are fitted.
-- `config.toml` (optional): a `[tfopt]` table with settings.
+- `tfopt.toml` (optional): settings, in a `[tfopt]` table.
 
 See [Inputs](https://bibymaths.github.io/TFOpt/Documentation/inputs.html).
 

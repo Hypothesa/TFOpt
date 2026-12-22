@@ -77,7 +77,7 @@ kept for scripts in a clone. See [Processing & Mapping](Documentation/processing
 ## Installing TFOpt
 
 ```bash
-pixi install            # in a clone; `pip install tfopt` once a release is published
+pip install tfopt       # or, in a clone: pixi install
 ```
 
 ---

@@ -58,6 +58,8 @@ command that builds it.
 phoskintime study map my_study       # writes ids_input.csv and ids.csv with ptmweave
 ```
 
+The commands `phoskintime study` and `phoskintime convert-times` need PhosKinTime 0.7.2 or later.
+
 Without PhosKinTime, `tfopt ids-input my_study` writes the same `ids_input.csv`, and
 `ptmweave map my_study/ids_input.csv -o my_study/ids.csv` maps it. If the rows of any sheet change, repeat the step: an id
 table that does not list the same entities is refused, as in PhosKinTime and KinOpt.
@@ -174,9 +176,11 @@ record any evidence.
 
 ## Upgrading from 0.2
 
-1. Rename the time columns: `phoskintime convert-times`, or by hand.
+1. Rename the time columns: `phoskintime convert-times` (PhosKinTime 0.7.2 or later), or by hand.
 2. Declare `time_unit` and `value_type`. Remove `time_points` and `ms_time_points`, or keep them as checks.
 3. Map gene names once with `tfopt ids-input` and `ptmweave map`, and set `ids`.
 4. Convert `input4.csv` with `tfopt convert-input4`, or build a network with ptmweave, and set `network`.
+5. Refit results of losses 5 (the default) and 6: their penalty is now scaled to the data (`loss_version` 2, see
+   [Metrics](metrics.md)). `loss_type = 0` is unchanged.
 
-The model and its solver are unchanged. Results folders of 0.2 can still be read by the analyses.
+The model, its constraints and its solver are unchanged. Results folders of 0.2 can still be read by the analyses.

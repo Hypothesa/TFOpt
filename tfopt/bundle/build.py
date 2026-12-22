@@ -28,8 +28,8 @@ from tfopt.bundle.contract import BUNDLE_SCHEMA, load_contract
 from tfopt.processing.prepare import entity_id
 from tfopt.processing.timecols import parse_time_header
 
-#: TFOpt has no archival DOI yet (CITATION.cff); the manifest records null.
-TFOPT_DOI = None
+#: TFOpt's Zenodo DOI for all versions (CITATION.cff); the manifest records it beside `tfopt_version`.
+TFOPT_DOI = "10.5281/zenodo.24690567"
 TFOPT_REPOSITORY = "https://github.com/bibymaths/TFOpt"
 #: Inputs larger than this are referenced by sha256 instead of copied (bytes).
 DEFAULT_MAX_INPUT_BYTES = 50 * 1024 * 1024

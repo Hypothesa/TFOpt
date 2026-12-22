@@ -57,7 +57,7 @@ zip).
 | `bundle_schema` | string | `"1.1"`: the version of this contract (a string, never a number) |
 | `bundle_id` | string | `tfopt-` and 16 hex digits, from the configuration and the run's time |
 | `created_utc` | string | when the bundle was written (`YYYY-MM-DDTHH:MM:SSZ`); `run_created_utc`: when the run finished |
-| `producer` | object | `tfopt_version`, `git_commit`, `git_branch`, `git_dirty` (null outside a git clone), `repository`, `doi` (null: TFOpt has no archival DOI yet), `bundle_writer_version` |
+| `producer` | object | `tfopt_version`, `git_commit`, `git_branch`, `git_dirty` (null outside a git clone), `repository`, `doi` (all versions of TFOpt; null in bundles of 0.2.0), `bundle_writer_version` |
 | `workflows` | array | `["local"]` |
 | `model` | object | `model_id` (`tfopt-local`), `variant` (the prediction transform), `description` |
 | `config` | object | the full resolved `RunConfig` (every setting, paths as strings, both time grids in minutes) |
@@ -87,7 +87,7 @@ zip).
 - Every file is listed in the manifest; an unlisted file makes the bundle invalid.
 - Times are minutes on the run's RNA grid (`config.time_points`); TFOpt has no built-in grid.
 
-### 1.1 (TFOpt after 0.2.0)
+### 1.1 (TFOpt 0.3.0)
 
 1.1 only adds to 1.0, so a 1.0 reader still reads it. New: the manifest fields marked (1.1), the table `entities`,
 `provenance/General/` and `provenance/network/`, and the columns `target_id`, `source_id`, `target_gene`, `tf_gene`,

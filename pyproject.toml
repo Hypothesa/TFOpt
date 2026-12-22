@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tfopt"
-version = "0.2.0"
+version = "0.3.0"
 description = "Optimization-based estimation of transcription-factor contributions to mRNA time-series expression, with TF activity built from TF protein and phosphosite series."
 readme = "README.md"
 license = "BSD-3-Clause"

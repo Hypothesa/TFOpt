@@ -2,6 +2,11 @@
 
 See [`release-notes/`](release-notes) for users and [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for every commit.
 
+## 0.3.2
+
+- Fit a TF that has phosphosites but no protein and no mRNA from its sites; it was dropped with its edges. Results change for studies with such TFs.
+- `fill_gaps` (`--fill-gaps`, off by default) fills a missing protein or phosphosite value between two measured times. Without it, a warning now says what a gap changes.
+
 ## 0.3.1
 
 - Run bundles record paths relative to the study folder, not absolute ones; `config_sha256` is the same on every computer.

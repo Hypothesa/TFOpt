@@ -16,7 +16,7 @@ authors:
   - family-names: Mishra
     given-names: Abhinav
     orcid: "https://orcid.org/0009-0005-3179-7408"
-version: "0.3.1"
+version: "0.3.2"
 doi: "10.5281/zenodo.24690567"
 identifiers:
   - type: doi
@@ -28,6 +28,9 @@ identifiers:
   - type: doi
     value: "10.5281/zenodo.25543058"
     description: "TFOpt 0.3.0"
+  - type: doi
+    value: "10.5281/zenodo.25543662"
+    description: "TFOpt 0.3.1"
 license: BSD-3-Clause
 repository-code: "https://github.com/bibymaths/TFOpt"
 url: "https://bibymaths.github.io/TFOpt/"

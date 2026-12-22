@@ -101,14 +101,19 @@ the inputs do; gene symbols are in the `*_gene` columns and in `entities`. `tfop
 `multistart_params.npz` holds `params` (one row per start, in the workbook's order: α rows, then β rows) and `start_id`.
 Rank 1 of `multistart_summary.csv` is the start in the workbook.
 
-The proposal for tfopt-vis is in [Reading 1.1 in tfopt-vis](tfopt_vis_1_1.md).
+**A TF without a TF-level row** (since 0.3.2): a TF fitted from its phosphosites alone has only site rows in `regulator_weights`,
+`multistart_parameters` and `resim/tf_series`, and their β sum to 1. A reader must not expect one row with `component` null per TF. Its
+`protein_signed_auc` in `regulatory_effect_summary` is null.
+The contract does not change.
+
+[tfopt-vis](https://github.com/BioVisForge/tfopt-vis) shows bundles of both versions from its version 0.3.0.
 
 ## Workbook, results files and analyses → bundle tables
 
 | Source in the results folder | Bundle table |
 |---|---|
 | Alpha Values (mRNA, TF, Value) | `edge_weights` |
-| Beta Values (TF, PSite, Value, Source) | `regulator_weights` (`component` null for the TF-level row) |
+| Beta Values (TF, PSite, Value, Source) | `regulator_weights` (`component` null for the TF-level row, if the TF has one) |
 | Observed, Estimated, Residuals (mRNA, one column per time) | `observed`, `estimated`, `residuals` (tidy, `time` in minutes) |
 | Optimization Results (Metric, Value) | `metrics` |
 | KKT Diagnostics, KKT Multipliers | `kkt_conditions` (with the multiplier `source` from run_config.json), `kkt_multipliers` |

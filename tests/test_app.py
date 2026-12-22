@@ -203,7 +203,7 @@ def test_settings_cannot_redirect_outputs_and_need_the_declarations(server, decl
 
 def test_example_validates_through_the_backend_and_the_server(server):
     session, base = server
-    code, body = _api(base, session, "/api/example", {})
+    code, body = _api(base, session, "/api/example", {"files": True})
     ex = json.loads(body)
     assert code == 200 and sorted(ex["files"]) == ["input1", "input3", "network"]
     rep = session.validate(ex["files"], ex["settings"])
@@ -230,7 +230,7 @@ def test_gui_backend_and_api_give_identical_results(tmp_path, capfd):
     overrides = {"n_starts": 2, "n_jobs": 1, "plots": False, "fit_analysis": False, "report": False}
 
     session = Session(tmp_path / "gui", max_upload_bytes=1 << 20)
-    ex = json.loads(json.dumps(session.use_example()))  # as the browser gets it
+    ex = json.loads(json.dumps(session.use_example_files()))  # as the browser gets it
     settings = {**ex["settings"], **overrides}
     capfd.readouterr()
     run_id = session.start_run(settings, ex["files"])
@@ -291,7 +291,7 @@ def test_gui_backend_and_api_give_identical_results(tmp_path, capfd):
 
 def test_a_run_can_be_cancelled(tmp_path):
     session = Session(tmp_path / "gui", max_upload_bytes=1 << 20)
-    ex = session.use_example()
+    ex = session.use_example_files()
     run_id = session.start_run({**ex["settings"], "n_starts": 400, "n_jobs": 1, "plots": False,
                                 "fit_analysis": False, "report": False}, ex["files"])
     time.sleep(3)
@@ -367,3 +367,69 @@ def test_config_option_prefills_the_settings(tmp_path, monkeypatch, capsys):
     assert seen["s"].config == config.resolve() and f"Settings from {config.resolve()}" in capsys.readouterr().out
     assert main(["--workdir", str(tmp_path / "w2"), "--config", str(tmp_path / "missing.toml"), "--no-browser"]) == 2
     assert "missing.toml" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------------------- the study folder
+
+def _study_zip(folder, prefix="my_study/"):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as z:
+        for p in folder.rglob("*"):
+            if p.is_file():
+                z.write(p, prefix + p.relative_to(folder).as_posix())
+        z.writestr(prefix + "../../evil.csv", "x")
+        z.writestr(prefix + "results_tfopt/big.csv", "x")
+    return buffer.getvalue()
+
+
+def test_a_study_folder_is_the_one_upload(tmp_path):
+    from tfopt.examples import write_example_study
+    data = _study_zip(write_example_study(tmp_path / "source", n_starts=2))
+    session = Session(tmp_path / "work", max_upload_bytes=1 << 20)
+    httpd = make_server(session, port=0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base, h = f"http://127.0.0.1:{httpd.server_address[1]}", {"X-TFOpt-Token": session.token}
+    try:
+        assert _req(base + "/api/upload?role=study&filename=s.xlsx", data=b"x", headers=h, method="POST")[0] == 415
+        code, body = _req(base + "/api/upload?role=study&filename=s.zip", data=b"x", headers=h, method="POST")
+        assert code == 400 and b"study folder" in body
+        code, body = _req(base + "/api/upload?role=study&filename=s.zip", data=data, headers=h, method="POST")
+        up = json.loads(body)
+        assert code == 200 and up["path"] == "inputs/study" and up["settings"]["n_starts"] == 2
+        kept = sorted(p.relative_to(session.workdir / "inputs/study").as_posix()
+                      for p in (session.workdir / "inputs/study").rglob("*") if p.is_file())
+        assert kept == ["config.toml", "data.xlsx", "network/edges.parquet", "network/manifest.json",
+                        "network/nodes.parquet"]
+        assert not list(tmp_path.rglob("evil.csv"))
+        code, body = _api(base, session, "/api/validate", {"inputs": {"study": up["path"]}, "settings": up["settings"]})
+        assert code == 200 and json.loads(body)["ok"]
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+    settings = {**up["settings"], "n_jobs": 1, "plots": False, "fit_analysis": False, "report": False}
+    st = _wait(session, session.start_run(settings, {"study": up["path"]}))
+    assert st["state"] == "done", st
+    assert (session.workdir / "runs" / st["run"] / "tfopt_results.xlsx").exists()
+
+
+def test_the_example_is_a_study(tmp_path):
+    session = Session(tmp_path / "work")
+    ex = session.use_example()
+    assert ex["files"] == {"study": "inputs/study"} and session.validate(ex["files"], ex["settings"])["ok"]
+    cfg = session.run_config({**ex["settings"], "condition": "default"}, ex["files"], run_id="r1")
+    assert cfg.study == session.workdir / "inputs/study" and cfg.results_dir == session.workdir / "runs/r1"
+    with pytest.raises(ValueError):
+        session.run_config({**ex["settings"], "study": "/etc"}, ex["files"])
+    with pytest.raises(PathError):
+        session.run_config(ex["settings"], {"study": "../../etc"})
+
+
+def test_the_app_starts_with_the_shipped_configuration(tmp_path):
+    """The repository's config.toml declares no inputs on purpose; its settings still pre-fill the app."""
+    from pathlib import Path
+    session = Session(tmp_path / "work", config=Path(__file__).resolve().parents[1] / "config.toml")
+    assert session.preset["method"] == "scipy-slsqp" and not session.preset["time_unit"]
+    ex = session.use_example()
+    assert session.validate(ex["files"], ex["settings"])["ok"]
+    with pytest.raises(ValueError, match="nothing is assumed"):
+        session.run_config({})

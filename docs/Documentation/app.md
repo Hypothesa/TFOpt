@@ -1,6 +1,6 @@
 # The TFOpt app
 
-`tfopt-app` is a guided GUI in the browser: it takes you from two data files and a network to the fitted α and β, their checks and
+`tfopt-app` is a guided GUI in the browser: it takes you from a study folder to the fitted α and β, their checks and
 the run bundle, one step at a time. It calls the same library functions as the command line (`tfopt.api`), so a run
 in the app gives the same results as `tfopt run` with the same settings. It mirrors KinOpt's `kinopt-app`, with
 TFOpt's inputs, settings and outputs.
@@ -15,12 +15,11 @@ tfopt app --workdir ~/tfopt-app          # the same, through the tfopt command
 The command prints a link such as `http://127.0.0.1:43517/?token=…` and opens it in the browser (`--no-browser`
 only prints it). Stop the app with Ctrl+C (a running fit is cancelled).
 
-- **Working folder** (`--workdir`, default `./tfopt-app`): uploads are stored in `inputs/`, the example project in
-  `example/`, every run in `runs/<run id>/`. The app reads and writes nothing outside this folder.
+- **Working folder** (`--workdir`, default `./tfopt-app`): uploads are stored in `inputs/`, every run in `runs/<run id>/`. The app reads and writes nothing outside this folder.
 - **Local only.** The app listens on 127.0.0.1 on a free port (`--port` to choose one). The link carries a random
   token for this session; every request without it is refused, so other users of the same machine cannot use your app.
   Do not share the link.
-- **Uploads:** only `.csv` for the three inputs and `.toml` for the optional configuration, at most 50 MB each
+- **Uploads:** `.zip` for a study folder or a network, `.csv` for separate data files and ids, `.toml` for a configuration, at most 50 MB each
   (`--max-upload-mb`).
 - **Settings from a configuration** (`--config config.toml`; by default `TFOPT_CONFIG`, or in a clone the
   repository's `config.toml`): its settings pre-fill the configuration step and are used for every setting you leave
@@ -28,8 +27,11 @@ only prints it). Stop the app with Ctrl+C (a running fit is cancelled).
 
 ## 1. Inputs
 
-Choose the inputs, or click **Use the example** (the synthetic project of `tfopt example`: random values that show every
-case of the model, for trying the app):
+Choose your study folder as a zip, or click **Use the example** (the synthetic study of `tfopt example`: random values that
+show every case of the model, for trying the app). The folder holds `data.xlsx` and `network/`; see [Inputs](inputs.md). The
+time unit and the kind of value are read from it. Name the condition to fit if the data have several.
+
+Under **Use separate files instead** you can give the files one by one:
 
 | File | Content |
 |---|---|
@@ -40,7 +42,7 @@ case of the model, for trying the app):
 
 The files are copied to `inputs/` in the working folder; files already there are offered again when the app restarts.
 
-**Declarations.** Give the time unit and the kind of value of the files, and the reference time for an intensity. Nothing
+**Declarations (separate files).** Give the time unit and the kind of value of the files, and the reference time for an intensity. Nothing
 is assumed: validation stops without them. See [Inputs](inputs.md). An uploaded `config.toml` supplies its settings and
 declarations; its paths are ignored.
 

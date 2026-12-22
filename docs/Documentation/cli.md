@@ -9,11 +9,12 @@ command line, the library and the GUI give identical results.
 
 | Command | What it does | Library |
 |---|---|---|
-| `tfopt example FOLDER [--n-starts N]` | Writes the synthetic example project: `config.toml`, `data/input1.csv`, `data/input3.csv` and the network `data/network/` (generated from a fixed seed) | `tfopt.examples.write_example` |
+| `tfopt example FOLDER [--n-starts N] [--separate-files]` | Writes the synthetic example study: `data.xlsx`, `network/` and `config.toml` (generated from a fixed seed). With `--separate-files`: `config.toml`, `data/input1.csv`, `data/input3.csv` and `data/network/` | `tfopt.examples.write_example_study`, `write_example` |
+| `tfopt ids-input STUDY` | Writes the study's `ids_input.csv` for `ptmweave map` | `tfopt.processing.study.entities` |
 | `tfopt ids-input [--input1 F] [--input3 F] [--input4 F] [--out CSV]` | Writes the entity table for `ptmweave map --key key` | `tfopt.processing.ids.ids_input` |
 | `tfopt convert-input4 INPUT4 --out FOLDER [--ids CSV] [--licence TEXT] [--redistributable]` | Writes a former `input4.csv` as a ptmweave network folder; exit status 2 on an error | `tfopt.processing.ptmweave_net.convert_input4` |
-| `tfopt validate [--config PATH] [input options]` | Checks the declared inputs, ids and network (columns, times, values, duplicates, Psite labels, TFs without a series, targets a run drops, coverage); exit status 1 on an error | `tfopt.api.validate` |
-| `tfopt run [--config PATH] [overrides]` | Fits the model and writes the results folder and its run bundle; exit status 1 if the selected fit did not succeed | `tfopt.api.load_config`, `tfopt.api.run` |
+| `tfopt validate [STUDY] [--condition NAME] [--config PATH] [input options]` | Checks the study folder, or the declared inputs, ids and network (columns, times, values, duplicates, Psite labels, TFs without a series, targets a run drops, coverage); exit status 1 on an error | `tfopt.api.validate` |
+| `tfopt run [STUDY] [--condition NAME] [--config PATH] [overrides]` | Fits the model and writes the results folder and its run bundle; exit status 1 if the selected fit did not succeed | `tfopt.api.load_study`, `load_config`, `run` |
 | `tfopt bundle RESULTS_DIR [--out DIR] [--zip] [--max-input-mb MB]` | Writes a run bundle from a results folder | `tfopt.bundle.make_bundle` |
 | `tfopt bundle --check BUNDLE` | Validates a bundle (folder or zip) against the contract and its hashes; exit status 1 if invalid | `tfopt.bundle.check_bundle` |
 | `tfopt readout RESULTS_DIR [--out DIR] [options]` | Writes every regulatory readout table (edge contributions, TF removal effects, dominance, load, β bound pressure, ...) as CSV | `tfopt.analysis.network_readout` |
@@ -31,7 +32,11 @@ late windows, default 3), `--bound-tol` (tolerance of the at-bound flags, defaul
 
 ## `tfopt run`
 
-Reads a `config.toml` (the file given with `--config`; else `TFOPT_CONFIG`; else, in a clone, the repository's) and
+`tfopt run my_study` reads a study folder; see [Inputs](inputs.md). Its results go to `my_study/results_tfopt`. Settings come
+from the `[tfopt]` table of the study's `config.toml` if it has one, else from the defaults. With `--config` they come from
+that file. The input options below cannot be combined with a study folder.
+
+Without a folder, `tfopt run` reads a `config.toml` (the file given with `--config`; else `TFOPT_CONFIG`; else, in a clone, the repository's) and
 applies the options given on the command line:
 
 | Option | Overrides | Values |

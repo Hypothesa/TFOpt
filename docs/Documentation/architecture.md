@@ -31,7 +31,7 @@ flowchart TD
     A["input1 (TF protein and sites)<br/>input3 (mRNA)<br/>network (tf->gene), ids"]
 
     subgraph prep ["tfopt/processing/"]
-        B["timecols.py, ids.py, ptmweave_net.py, prepare.py<br/>declared times and values, canonical ids, network edges<br/>cleanup.py, map.py: check tables, map edges"]
+        B["study.py: one study folder<br/>timecols.py, ids.py, ptmweave_net.py, prepare.py<br/>declared times and values, canonical ids, network edges<br/>cleanup.py, map.py: check tables, map edges"]
         C["tfseries.py<br/>TF base series, sites, MS → RNA times"]
     end
 

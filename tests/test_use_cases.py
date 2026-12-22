@@ -40,8 +40,8 @@ def test_cli_use_case(tmp_path):
     r = subprocess.run(["bash", "-c", script], cwd=tmp_path, env=_env(), capture_output=True, text=True,
                        timeout=900)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
-    res = tmp_path / "my-project" / "results"
-    assert check_bundle(res / "results.tfopt.zip").ok
+    res = tmp_path / "my_study" / "results_tfopt"
+    assert check_bundle(res / "results_tfopt.tfopt.zip").ok
     assert (res / "readout" / "knockout_effects.csv").exists() and (res / "curve_similarity.csv").exists()
 
 

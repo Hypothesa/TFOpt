@@ -431,6 +431,7 @@ _INPUT_TEXT = {"input1": "TF series the model read: accessions, minutes, linear 
                "input3": "mRNA series the model read: accessions, minutes, linear fold changes",
                "input4": "TF -> target edges taken from the network, with the sign of each edge",
                "input1_source": "input1 as given by the user", "input3_source": "input3 as given by the user",
+               "data_source": "data.xlsx of the study folder, as given by the user",
                "ids": "id table (ptmweave map --key) as given by the user"}
 
 
@@ -447,12 +448,18 @@ def _write_starts(folder: Path, results_dir: Path, ctx, missing) -> None:
         shutil.copy2(path, folder / path.name)
 
 
+def _by_reference(rc) -> bool:
+    """The network's edges stay out of the bundle: its licence, or the study's ``network_storage``, says so."""
+    return bool(rc["network_provenance"]["licences"].get("no_redistribution")
+                or (rc.get("study") or {}).get("network_storage") == "reference")
+
+
 def _copy_network(folder: Path, rc, warnings) -> dict:
     """The network's provenance record; its files are copied if the licence allows it and they are unchanged."""
     record = dict(rc["network_provenance"], storage="reference", manifest=None)
-    if record["licences"].get("no_redistribution"):
+    if _by_reference(rc):
         return record
-    source = Path(rc["config"]["network"])
+    source = Path(rc["config"]["network"] or rc["network_folder"])
     files = record["files_sha256"]
     if not all((source / name).is_file() and _sha256(source / name) == digest for name, digest in files.items()):
         warnings.append({"code": "network_not_copied",
@@ -516,10 +523,11 @@ def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MA
             missing.append({"item": "logs", "reason": "no log files in the results folder"})
         _write_starts(prov / "General", results_dir, ctx, missing)
         network = _copy_network(prov / "network", rc, warnings)
-        by_reference = bool(network["licences"].get("no_redistribution"))
+        by_reference = _by_reference(rc)
         if by_reference:
             warnings.append({"code": "network_by_reference",
-                             "message": "the network's licence allows no redistribution (or its terms are unknown): its "
+                             "message": "the network's licence allows no redistribution (or its terms are unknown), or the study "
+                                        "stores it by reference: its "
                                         "files and the edge table are referenced by sha256, not copied. The weight tables "
                                         "still name the TF -> target pairs of the fit; check the terms before sharing"})
         inputs, source_inputs = [], []
@@ -533,9 +541,10 @@ def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MA
                 continue
             if src.exists() and _sha256(src) == item["sha256"] and src.stat().st_size <= max_input_bytes:
                 (prov / "inputs").mkdir(exist_ok=True)
-                shutil.copy2(src, prov / "inputs" / f"{item['name']}.csv")
+                name = "data.xlsx" if item["name"] == "data_source" else f"{item['name']}.csv"
+                shutil.copy2(src, prov / "inputs" / name)
                 entry["copied"] = True
-                entry["path"] = f"provenance/inputs/{item['name']}.csv"
+                entry["path"] = f"provenance/inputs/{name}"
             else:
                 reason = ("larger than the copy limit" if src.exists() and src.stat().st_size > max_input_bytes
                           else "not available or changed since the run")
@@ -624,6 +633,7 @@ def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MA
             "time": rc["time"],
             "values": rc["values"],
             "weight_signs": rc["weight_signs"],
+            **({"study": rc["study"]} if rc.get("study") else {}),
             "inputs": inputs, "source_inputs": source_inputs,
             "files": sorted(files, key=lambda f: f["path"]),
             "missing": missing,

@@ -39,7 +39,7 @@ kinases, and each TF's β split into a TF-level term (its input1 protein row, el
 │   ├── General/                  multistart_params.npz, multistart_summary.csv: the weights of every start
 │   ├── network/                  the ptmweave network (absent if its licence forbids redistribution)
 │   └── inputs/                   input1.csv, input3.csv, input4.csv: the tables the model read;
-│                                 input1_source.csv, input3_source.csv, ids.csv: the files you gave
+│                                 data.xlsx or input1_source.csv, input3_source.csv; ids.csv: the files you gave
 ├── tables/<table>.parquet        the tables below
 ├── arrays/multistart_params.npy  parameter vectors of all starts
 └── resim/                        what a viewer needs to recompute predictions (what-if)
@@ -65,7 +65,8 @@ zip).
 | `seeds` | object | `start_seed` (starting values), `base_seed` (the configuration's `seed`), `starts` (the seed of every start: `seed + i`) |
 | `selected_start` | integer | the start written to the workbook |
 | `inputs` | array | per input (`input1`, `input3`, `input4`): `name`, `sha256`, `bytes`, `copied`, `path` (if copied), `description` |
-| `source_inputs` | array | the same fields for the files you gave (`input1`, `input3`, `ids`) (1.1) |
+| `source_inputs` | array | the same fields for the files you gave (`data` for a study's data.xlsx, `input1`, `input3`, `ids`) (1.1) |
+| `study` | object | only for a study folder: its name, the condition fitted, and per layer the sheet, time unit, value type, baseline, times, replicates and number of series; `files_sha256` of its files (1.1) |
 | `network_provenance` | object | `format`, `ptmweave_version`, `input_sha256` (the network's entity list), `edges_sha256`, `files_sha256`, `licences` (`licences`, `non_commercial`, `no_redistribution`), `sources` (with `score_kind`), `edges_used`, `edges_left_out`, `score_used_as_weight` (always false), `storage` (`copy` or `reference`), `manifest` (path of the copied network manifest) (1.1) |
 | `identifiers` | object | `scheme` (`ptmweave`), `unresolved`: `{table, input, status, reason}` of every entity left out (1.1) |
 | `time` | object | `input_layout` (`named_times/1`); per data file `time_unit`, `times` as declared and `times_min` (1.1) |

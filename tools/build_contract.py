@@ -250,7 +250,7 @@ MANIFEST_SCHEMA = {
         "selected_start": {"type": "integer", "minimum": 0},
         "inputs": {"type": "array", "items": _input(["input1", "input3", "input4"])},
         # The files the user gave. Not in "inputs": a 1.0 reader checks a newer minor against its own names there
-        "source_inputs": {"type": "array", "items": _input(["input1", "input3", "ids"])},
+        "source_inputs": {"type": "array", "items": _input(["input1", "input3", "data", "ids"])},
         "network_provenance": {
             "type": "object",
             "required": ["format", "ptmweave_version", "input_sha256", "edges_sha256", "files_sha256", "licences", "sources",
@@ -283,6 +283,12 @@ MANIFEST_SCHEMA = {
         "values": {"type": "object", "required": ["fitted_scale", "input1", "input3"],
                    "properties": {"fitted_scale": {"type": "string", "const": "linear_fc"},
                                   "input1": {"$ref": "#/$defs/values"}, "input3": {"$ref": "#/$defs/values"}}},
+        # Only for a run of a study folder: what was read from which sheet, and the sha256 of the folder's files
+        "study": {"type": "object", "required": ["name", "condition", "layers", "files_sha256"],
+                  "properties": {"name": {"type": "string"}, "condition": {"type": "string"},
+                                 "conditions": {"type": "array", "items": {"type": "string"}},
+                                 "layers": {"type": "object"}, "network_storage": {"type": "string"},
+                                 "files_sha256": {"type": "object"}}},
         "weight_signs": {"type": "object", "required": ["alpha", "beta"],
                          "properties": {"alpha": {"type": "string"}, "beta": {"type": "string"}}},
         "files": {"type": "array", "items": {"$ref": "#/$defs/file"}},
@@ -300,7 +306,7 @@ MANIFEST_SCHEMA = {
                                  "times_min": {"type": "array", "items": {"type": "number"}}}},
         "values": {"type": "object", "required": ["value_type", "baseline", "no_reference"],
                    "properties": {"value_type": {"type": "string", "enum": ["linear_fc", "log2_fc", "intensity",
-                                                                            "log2_intensity"]},
+                                                                            "log2_intensity", "mixed"]},
                                   "baseline": {"type": ["number", "null"]},
                                   "no_reference": {"type": "array", "items": {"type": "string"}}}},
         "reasoned": {"type": "object", "required": ["item", "reason"],

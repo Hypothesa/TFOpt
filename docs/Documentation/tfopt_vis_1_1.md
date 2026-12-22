@@ -22,11 +22,15 @@ version (a 1.0 bundle must still be checked against 1.0), then add the following
 | manifest `identifiers.unresolved` | Entities left out, with status and reason | Inputs section: a table **"Not mapped"** |
 | manifest `time`, `values` | Declared units, value types and baselines | Overview: input unit and value type per file. The tables stay in minutes and linear fold changes. |
 | manifest `source_inputs` | sha256 of the files the user gave | List beside `inputs`, as "as given" and "as read" |
+| manifest `study` (only for a run of a study folder) | Name, condition fitted, and per layer the sheet, unit, value type and replicates | Overview: study name and condition. When protein and phospho sheets differ, `values.input1.value_type` is `mixed`: show the layers of `study` instead. |
 | manifest `weight_signs` | What the sign of α and β means | Help text of the weight panels, shown as written |
 | `provenance/General/` | The start files in the form phoskintime reads | List under Files. The starts panels keep using `arrays/multistart_params.npy`. |
 
 A comparison of two bundles should warn when their `edges_sha256` differ. `input_sha256` is the hash of the entity list a
 network was built from, so equal values do not mean equal networks.
+
+**When its fixtures move to a newer TFOpt:** `tests/fixtures/make_fixtures.py` pins `tfopt==0.2.0`, so nothing breaks now. Its
+`RELATIVE` names `input4`, which TFOpt no longer reads. Replace that entry with `"network": "data/network"`.
 
 **Tests to add there:** a 1.1 bundle and a by-reference bundle made with `tfopt example` (invented data), and an
 unchanged 1.0 bundle.

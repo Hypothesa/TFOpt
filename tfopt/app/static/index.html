@@ -29,10 +29,21 @@
 
     <section data-panel="inputs">
       <h1>1. Inputs</h1>
-      <p class="lead">Choose the two data files and the network, and optionally an id table and a <code>config.toml</code> for the settings. They are
-        copied into the working folder (<code>inputs/</code>); nothing is read or written outside it.</p>
+      <p class="lead">Choose your study folder as a zip. It is copied into the working folder (<code>inputs/</code>); nothing
+        is read or written outside it.</p>
       <div class="actions"><button type="button" id="example">Use the example</button>
         <span class="hint">A small synthetic project (<code>tfopt example</code>): random values, for trying the app.</span></div>
+      <div class="card drop spaced-top" id="drop-study">
+        <h2>Study folder</h2>
+        <span class="hint">A zip of the folder: <code>data.xlsx</code> with the sheets <code>mrna</code>,
+          <code>protein</code>, <code>phospho</code> and <code>meta</code> (time unit and kind of value of each sheet), and
+          <code>network/</code>, a ptmweave network. A PhosKinTime study folder is read as it is.</span>
+        <input type="file" accept=".zip,application/zip" data-role="study" aria-label="study folder zip">
+        <span class="hint" data-status="study"></span>
+        <label>Condition (only if the data have several)<input type="text" id="condition"></label>
+      </div>
+      <details class="advanced" id="separate"><summary>Use separate files instead</summary>
+      <div class="actions"><button type="button" id="example-files">Use the example as separate files</button></div>
       <div class="inputs spaced-top">
         <div class="card drop" id="drop-input1">
           <h2>input1: TF protein and sites</h2>
@@ -77,6 +88,7 @@
           load them from a <code>config.toml</code> or the example.</p>
         <div class="grid-grids" id="declarations"></div>
       </div>
+      </details>
       <div id="inputs-msg"></div>
       <div class="actions"><button class="primary" type="button" id="to-validation" disabled>Check the inputs</button></div>
     </section>

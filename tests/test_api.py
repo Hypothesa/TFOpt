@@ -119,12 +119,15 @@ def test_command_line_end_to_end(tmp_path):
     assert ex.returncode == 0, ex.stderr
     cfg = tmp_path / 'ex/config.toml'
     assert _tfopt('example', tmp_path / 'ex').returncode != 0                     # never overwrites
+    files = _tfopt('example', tmp_path / 'files', '--separate-files')
+    assert files.returncode == 0 and (tmp_path / 'files/data/input1.csv').exists()
+    assert _tfopt('validate', '--config', tmp_path / 'files/config.toml').returncode == 0
     val = _tfopt('validate', '--config', cfg)
     assert val.returncode == 0 and '[ok     ] coverage' in val.stdout and 'TF without series' in val.stdout
     run = _tfopt('run', '--config', cfg, '--no-plots', '--no-report', '--no-bundle', '--n-jobs', '1')
     assert run.returncode == 0, run.stderr[-3000:]
     assert 'accepted' in run.stdout
-    out = tmp_path / 'ex/results'
+    out = tmp_path / 'ex/results_tfopt'
     assert _tfopt('readout', out).returncode == 0 and (out / 'readout/regulatory_load.csv').exists()
     sim = _tfopt('similarity', out)
     assert sim.returncode == 0 and len(pd.read_csv(out / 'curve_similarity.csv')) == 4
@@ -160,7 +163,7 @@ def test_absorbed_script_commands(tmp_path):
     assert _tfopt('example', tmp_path / 'ex', '--n-starts', '2').returncode == 0
     cfg = tmp_path / 'ex/config.toml'
     assert _tfopt('run', '--config', cfg, '--no-plots', '--no-report', '--no-bundle').returncode == 0
-    out = tmp_path / 'ex/results'
+    out = tmp_path / 'ex/results_tfopt'
     r = _tfopt('readout', out, '--early', '2', '--late', '2', '--bound-tol', '1e-4', '--renormalize-alpha')
     assert r.returncode == 0, r.stderr[-2000:]
     f = _tfopt('figures', out, '--formats', 'png', '--dpi', '80', '--top-n', '3')
@@ -193,7 +196,7 @@ def test_run_needs_no_discoverable_config(tmp_path):
     assert _tfopt('example', tmp_path / 'ex', '--n-starts', '2', env=env).returncode == 0
     run = _tfopt('run', '--config', tmp_path / 'ex/config.toml', '--no-plots', env=env, cwd=tmp_path)
     assert run.returncode == 0, run.stderr[-3000:]
-    check = _tfopt('bundle', '--check', tmp_path / 'ex/results/results.tfopt.zip', env=env, cwd=tmp_path)
+    check = _tfopt('bundle', '--check', tmp_path / 'ex/results_tfopt/results_tfopt.tfopt.zip', env=env, cwd=tmp_path)
     assert check.returncode == 0 and ': ok' in check.stdout, check.stdout + check.stderr
     code = ('from tfopt import api; c = api.load_config(r"%s", n_starts=1, plots=False, report=False, bundle=False,'
             ' results_dir=r"%s"); r = api.run(c, quiet=True); print("ok", r.success)'

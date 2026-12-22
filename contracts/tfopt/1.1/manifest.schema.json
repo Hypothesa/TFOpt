@@ -212,6 +212,7 @@
             "enum": [
               "input1",
               "input3",
+              "data",
               "ids"
             ]
           },
@@ -403,6 +404,38 @@
         }
       }
     },
+    "study": {
+      "type": "object",
+      "required": [
+        "name",
+        "condition",
+        "layers",
+        "files_sha256"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "condition": {
+          "type": "string"
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "layers": {
+          "type": "object"
+        },
+        "network_storage": {
+          "type": "string"
+        },
+        "files_sha256": {
+          "type": "object"
+        }
+      }
+    },
     "weight_signs": {
       "type": "object",
       "required": [
@@ -503,7 +536,8 @@
             "linear_fc",
             "log2_fc",
             "intensity",
-            "log2_intensity"
+            "log2_intensity",
+            "mixed"
           ]
         },
         "baseline": {

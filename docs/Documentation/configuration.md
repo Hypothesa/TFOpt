@@ -1,6 +1,11 @@
 # Configuration Reference
 
-TFOpt reads one `config.toml` per run: the file given with `--config` (`tfopt run`, `tfopt-local`, alias `--conf`),
+For a [study folder](inputs.md) (`tfopt run my_study`), settings are optional: the keys of `[tfopt]` below that are not
+inputs may stand in the study's own `config.toml`, and each one left out has the default of `RunConfig`. In any other
+`config.toml`, `study = "<folder>"` in `[tfopt]` names a study folder in place of the input keys, and `condition` names
+the condition to fit.
+
+For separate files TFOpt reads one `config.toml` per run: the file given with `--config` (`tfopt run`, `tfopt-local`, alias `--conf`),
 else the file named by the environment variable `TFOPT_CONFIG`, else, in a clone, the repository's `config.toml`.
 Without one, a run stops with an error. `tfopt.api.load_config(path, **overrides)` reads `[paths]`, `[tfopt]` and
 `[tfopt.modes.local]` (the mode table overrides `[tfopt]`) into a `RunConfig`; library code can also build a

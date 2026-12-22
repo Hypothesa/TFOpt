@@ -43,12 +43,19 @@ WEIGHT_SIGNS = {
             'to 1 per TF. Kept as fitted; not a mode of regulation. The sign of a network edge is recorded with the '
             'edge (network_sign) and is not used by the fit'}
 
-_PATH_FIELDS = ('input1', 'input3', 'input4', 'results_dir', 'copy_to_ode_data_dir', 'network', 'ids')
+_PATH_FIELDS = ('input1', 'input3', 'input4', 'results_dir', 'copy_to_ode_data_dir', 'network', 'ids', 'study')
+
+
+#: The settings of separate input files; a study folder replaces them all.
+FILE_SETTINGS = ('input1', 'input3', 'network', 'ids', 'time_unit', 'value_type', 'baseline')
 
 
 @dataclass
 class RunConfig:
     """Every setting of a TFOpt run. Defaults are those of the shipped config.toml.
+
+    The input is a study folder (``study``), or separate files (``input1``, ``input3``, ``network``, ``ids`` and their
+    declarations), never both.
 
     Attributes:
         input1 (Path): TF protein and phosphosite series (``GeneID, Psite`` and one column per time, named by it;
@@ -92,10 +99,13 @@ class RunConfig:
             ``{"input1": ..., "input3": ...}``. Required.
         value_type (str | dict): ``linear_fc``, ``log2_fc``, ``intensity`` or ``log2_intensity``, likewise. Required.
         baseline (float | dict | None): Reference time of an intensity, in the file's time unit.
+        study (Path | None): A PhosKinTime study folder (data.xlsx and network/; ``tfopt.processing.study``). The
+            results go to ``<study>/results_tfopt`` unless ``results_dir`` is set.
+        condition (str | None): The condition of the study to fit; required when its data have several.
     """
 
-    input1: Path
-    input3: Path
+    input1: Path | None = None
+    input3: Path | None = None
     input4: Path | None = None
     results_dir: Path | None = None
     time_points: list | None = None
@@ -130,6 +140,8 @@ class RunConfig:
     time_unit: str | dict | None = None
     value_type: str | dict | None = None
     baseline: float | dict | None = None
+    study: Path | None = None
+    condition: str | None = None
 
     def __post_init__(self):
         from tfopt.local.objfn.minfn import PREDICTION_TRANSFORMS
@@ -141,10 +153,20 @@ class RunConfig:
                 setattr(self, name, Path(value))
         if self.input4 is not None:
             raise ValueError(INPUT4_MESSAGE)
-        for name, what in (('results_dir', 'the output folder'), ('network', 'a ptmweave network folder')):
-            if getattr(self, name) is None:
-                raise ValueError(f'{name} ({what}) must be set')
-        declarations(self.time_unit, self.value_type, self.baseline)  # both required: nothing is assumed
+        if self.study is not None:
+            also = [n for n in FILE_SETTINGS if getattr(self, n) is not None]
+            if also:
+                raise ValueError(f"a study folder holds every input; do not also set {', '.join(also)}")
+            if self.results_dir is None:  # PhosKinTime leaves results* out of the study's files
+                self.results_dir = (self.study.parent if self.study.is_file() else self.study) / 'results_tfopt'
+        else:
+            if self.condition is not None:
+                raise ValueError('condition selects the condition of a study folder; set study')
+            for name, what in (('input1', 'a study folder in study, or the separate files'), ('input3', 'the mRNA series'),
+                               ('results_dir', 'the output folder'), ('network', 'a ptmweave network folder')):
+                if getattr(self, name) is None:
+                    raise ValueError(f'{name} ({what}) must be set')
+            declarations(self.time_unit, self.value_type, self.baseline)  # both required: nothing is assumed
         if self.method not in METHODS:
             raise ValueError(f"method {self.method!r} is not supported; choose from {', '.join(METHODS)}")
         if self.prediction_transform not in PREDICTION_TRANSFORMS:
@@ -198,6 +220,10 @@ def load_config(path=None, **overrides) -> RunConfig:
     get `LEGACY_DEFAULTS` (the earlier tfopt-local behaviour), then the `RunConfig` defaults. ``jitter_frac`` is
     accepted for ``jitter_scale``.
 
+    A config.toml with a ``[study]`` table and no input of its own is that of a study folder: the folder is the input,
+    ``[tfopt]`` may hold settings, and what it does not set has the `RunConfig` default. ``[tfopt] study = "<folder>"``
+    names a study elsewhere.
+
     Args:
         path (str | Path | None): The config.toml. If None, the one ``config_loader`` finds (``--conf``,
             ``TFOPT_CONFIG``, else the clone's config.toml).
@@ -219,10 +245,33 @@ def load_config(path=None, **overrides) -> RunConfig:
     paths = raw.get('paths', {}) or {}
     tf = dict(raw.get('tfopt', {}) or {})
     tf.update((tf.pop('modes', {}) or {}).get('local', {}) or {})
-    if 'jitter_frac' in tf:
+    if 'jitter_frac' in tf:  # the earlier name
         if 'jitter_scale' in tf and tf['jitter_scale'] != tf['jitter_frac']:
             raise ValueError('Set either jitter_scale or jitter_frac, not both')
         tf['jitter_scale'] = tf.pop('jitter_frac')
+    unknown = set(overrides) - {f.name for f in dataclasses.fields(RunConfig)}
+    if unknown:
+        raise TypeError(f"Unknown settings: {', '.join(sorted(unknown))}")
+    files_given = [k for k in FILE_SETTINGS if tf.get(k) is not None]
+    study = overrides.get('study')
+    if study is None and not any(overrides.get(k) is not None for k in FILE_SETTINGS):
+        if tf.get('study'):
+            study = root / tf['study']
+        elif isinstance(raw.get('study'), dict) and not files_given:  # the config.toml of a study folder
+            study = root
+        if study is not None and files_given:
+            raise ValueError(f"{path}: [tfopt] sets study and {', '.join(files_given)}; a study folder holds every input")
+    if study is not None:
+        own = Path(study).resolve() == root and isinstance(raw.get('study'), dict)
+        skip = {*FILE_SETTINGS, 'study', 'results_dir', 'copy_to_ode_data_dir', 'input4'}
+        values = {f.name: tf[f.name] for f in dataclasses.fields(RunConfig) if f.name in tf and f.name not in skip}
+        if not own:
+            if paths.get('results_dir'):
+                values['results_dir'] = root / paths['results_dir']
+            values = {**LEGACY_DEFAULTS, **values}
+        if tf.get('copy_to_ode_data_dir'):
+            values['copy_to_ode_data_dir'] = root / paths.get('ode_data_dir', 'data/ode')
+        return RunConfig(**{**values, **overrides, 'study': study})
     data_dir = root / paths.get('data_dir', 'data')
     values = {
         'input1': data_dir / tf.get('input1', 'input1.csv'),
@@ -247,9 +296,6 @@ def load_config(path=None, **overrides) -> RunConfig:
                          'value')
     for key, value in LEGACY_DEFAULTS.items():
         values.setdefault(key, value)
-    unknown = set(overrides) - {f.name for f in dataclasses.fields(RunConfig)}
-    if unknown:
-        raise TypeError(f"Unknown settings: {', '.join(sorted(unknown))}")
     values.update(overrides)
     return RunConfig(**values)
 
@@ -283,6 +329,26 @@ class ValidationReport:
         return self.errors.empty
 
 
+def load_study(folder, **overrides) -> RunConfig:
+    """The RunConfig of a study folder: the settings of its config.toml's ``[tfopt]`` table, if it has one, then the
+    `RunConfig` defaults.
+
+    Args:
+        folder (str | Path): The study folder.
+        **overrides: Settings to change, by `RunConfig` field name (``condition``, ``n_starts``, ...).
+
+    Raises:
+        TypeError: An override is not a `RunConfig` field.
+        ValueError: The folder does not exist, or a setting has an unsupported value.
+    """
+    from tfopt.processing.study import study_root
+    root = study_root(folder)
+    config = root / 'config.toml'
+    if config.is_file() and isinstance(tomllib.loads(config.read_text(encoding='utf-8')).get('study'), dict):
+        return load_config(config, **{**overrides, 'study': root})
+    return RunConfig(**{**overrides, 'study': root})
+
+
 class InputError(ValueError):
     """The input files cannot be read as declared (``validate`` reports the same without raising)."""
 
@@ -290,10 +356,22 @@ class InputError(ValueError):
 def validate(config: RunConfig) -> ValidationReport:
     """`validate_inputs` with the inputs and declarations of a RunConfig."""
     c = config
+    if c.study is not None:
+        return _validate(lambda: _prepare(c), c.ms_time_points, c.time_points, c.tf_protein_source, c.ms_alignment)
     return validate_inputs(c.input1, c.input3, network=c.network, ids=c.ids, time_unit=c.time_unit,
                            value_type=c.value_type, baseline=c.baseline, ms_time_points=c.ms_time_points,
                            time_points=c.time_points, tf_protein_source=c.tf_protein_source,
                            ms_alignment=c.ms_alignment)
+
+
+def _prepare(c):
+    """The model's tables of a configuration, from its study folder or its separate files."""
+    if c.study is not None:
+        from tfopt.processing.study import prepare_study
+        return prepare_study(c.study, c.condition)
+    from tfopt.processing.prepare import prepare_inputs
+    return prepare_inputs(c.input1, c.input3, c.network, ids=c.ids, time_unit=c.time_unit, value_type=c.value_type,
+                          baseline=c.baseline)
 
 
 def _grid_errors(prepared, ms_time_points, time_points) -> list:
@@ -329,6 +407,17 @@ def validate_inputs(input1, input3, input4=None, *, ms_time_points=None, time_po
         ValidationReport: Checks, coverage and what a run would skip.
     """
     from tfopt.processing.prepare import INPUT4_MESSAGE, prepare_inputs
+
+    def prepare():
+        if input4 is not None:
+            raise ValueError(INPUT4_MESSAGE)
+        return prepare_inputs(input1, input3, network, ids=ids, time_unit=time_unit, value_type=value_type,
+                              baseline=baseline)
+    return _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignment)
+
+
+def _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignment) -> ValidationReport:
+    """The checks of `validate_inputs` on the tables ``prepare()`` returns."""
     rows = []
 
     def add(check, status, count=0, detail=''):
@@ -338,10 +427,7 @@ def validate_inputs(input1, input3, input4=None, *, ms_time_points=None, time_po
                 'tfs_protein': 0, 'tfs_mrna': 0, 'tfs_first_site': 0, 'tfs_excluded': 0, 'edges': 0, 'edges_used': 0}
     skipped = pd.DataFrame(columns=['Source', 'Target', 'reason'])
     try:
-        if input4 is not None:
-            raise ValueError(INPUT4_MESSAGE)
-        prepared = prepare_inputs(input1, input3, network, ids=ids, time_unit=time_unit, value_type=value_type,
-                                  baseline=baseline)
+        prepared = prepare()
     except (ValueError, OSError) as exc:
         add('inputs', 'error', 1, str(exc))
         return ValidationReport(pd.DataFrame(rows), coverage, skipped)
@@ -524,10 +610,9 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
         if isinstance(handler, logging.StreamHandler) and not isinstance(handler, logging.FileHandler):
             handler.setLevel(logging.WARNING if quiet else logging.INFO)
     logger.info('[Local Optimization] mRNA-TF Optimization Problem Started')
-    from tfopt.processing.prepare import NO_REFERENCE, prepare_inputs
+    from tfopt.processing.ids import STATUSES
     try:
-        prepared = prepare_inputs(c.input1, c.input3, c.network, ids=c.ids, time_unit=c.time_unit,
-                                  value_type=c.value_type, baseline=c.baseline)
+        prepared = _prepare(c)
     except (ValueError, OSError) as exc:
         raise InputError(str(exc)) from exc
     grid_errors = _grid_errors(prepared, c.ms_time_points, c.time_points)
@@ -658,11 +743,13 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
                      'accepted': bool(getattr(result, 'accepted', False)), 'method': result.method},
         # input1, input3, input4: the tables the model read; *_source and ids: the files the user gave.
         'inputs': [{'name': n, 'path': str(p), 'sha256': _sha256(p), 'bytes': Path(p).stat().st_size}
-                   for n, p in (*model_inputs.items(), ('input1_source', c.input1), ('input3_source', c.input3),
-                                ('ids', c.ids)) if p is not None],
+                   for n, p in (*model_inputs.items(), *((k if k == 'ids' else f'{k}_source', p)
+                                                         for k, p in prepared.sources.items()))],
+        'network_folder': str(prepared.network_folder),
+        'study': prepared.study,
         'network_provenance': net,
         'identifiers': {'scheme': 'ptmweave',
-                        'unresolved': prepared.unresolved[prepared.unresolved['status'] != NO_REFERENCE]
+                        'unresolved': prepared.unresolved[prepared.unresolved['status'].isin(STATUSES)]
                         .to_dict(orient='records')},
         'time': prepared.time,
         'values': prepared.values,

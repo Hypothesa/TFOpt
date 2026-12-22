@@ -1,8 +1,79 @@
-# Inputs: ids, times, values and networks
+# Inputs: one study folder
 
-A run reads two data files and one network. TFOpt assumes nothing about them: the time unit and the kind of value are
-declared, entities carry canonical ids, and the edges come from a [ptmweave](https://github.com/bibymaths/ptmweave)
-network. The conventions are those of PhosKinTime's `docs/ecosystem/CONTRACTS.md`.
+TFOpt reads one folder. It is the study folder of PhosKinTime, so the same folder feeds both tools:
+
+```text
+my_study/
+├── data.xlsx        # sheets mrna, protein, phospho and meta
+├── network/         # a ptmweave network folder
+├── ids.csv          # optional, with ids_input.csv: only if the rows hold gene names
+├── config.toml      # optional: [study], and [tfopt] for TFOpt's settings
+└── mechanism.toml   # optional: its [[observables]] name other sheets
+```
+
+```bash
+tfopt validate my_study
+tfopt run my_study          # results in my_study/results_tfopt
+```
+
+TFOpt only reads your files. It writes nothing into the folder except `results_tfopt/` (or the folder given with
+`--results-dir`) and, when you ask for it, `ids_input.csv`.
+
+## data.xlsx
+
+| Sheet | Columns |
+|---|---|
+| `mrna` | `protein`, optional `gene`, then one column per time |
+| `protein` | the same |
+| `phospho` | `protein`, `residue`, `position`, `ptm` (or `site`, such as `S15`), then one column per time |
+| `meta` | one row per sheet: `sheet`, `time_unit`, `value_type`, and `baseline` for an intensity |
+
+The `mrna` sheet is required, and at least one of `protein` and `phospho`. `protein` holds a UniProt accession. A `ptm_id`
+column with canonical ids can replace the identifying columns. Optional columns are `condition` and `replicate`; `sd` is
+not used.
+
+- **Replicates** are averaged, after each is converted to linear fold changes.
+- **Conditions:** TFOpt fits one. If the data have several, choose with `--condition`.
+- **Gaps:** a series without a value at each time of its layer is left out and listed. A time at which no series of the
+  sheet has a value is ignored.
+- **`state` rows** (combination states of a protein) are left out and listed: they are not abundances.
+- **Protein and phospho** must be measured at the same times. The mRNA can have its own.
+- **Other modifications** than phosphorylation of S, T or Y are left out and listed. Select rows of a mixed sheet with
+  `where = { ptm = "phospho" }` in `mechanism.toml`.
+
+`time_unit`, `value_type` and `baseline` can also stand in `config.toml` as `[study.sources.<sheet>]`. A missing declaration
+is an error, and so are two that disagree.
+
+TFOpt refuses with a clear message: a layer read from a ptmcurve bundle, a study without a network, a sheet that feeds no
+layer, and a network stored by reference whose tables are not in the folder. For the last one, the message shows the
+command that builds it.
+
+## Gene names instead of accessions
+
+```bash
+tfopt ids-input my_study                                          # writes my_study/ids_input.csv
+ptmweave map my_study/ids_input.csv -o my_study/ids.csv
+```
+
+`phoskintime study map my_study` does both steps and writes the same files. If the rows of `data.xlsx` change, repeat the
+step: TFOpt refuses an id table that does not list the same entities.
+
+## Settings
+
+Every setting has a default. Change one with an option (`--n-starts 16`), or in the study's `config.toml`:
+
+```toml
+[tfopt]
+n_starts = 16
+condition = "EGF"
+```
+
+See [Configuration](configuration.md). The paths of the inputs are not settings of a study.
+
+## Separate files
+
+Instead of a folder, a run can read two CSV files and one network, as earlier versions did. The rules for times, values,
+ids and networks below hold for both.
 
 | Input | Setting | Content |
 |---|---|---|
@@ -16,7 +87,7 @@ A `gene` column is allowed in both data files. It is for display only.
 ## Times
 
 Time columns are named by their time: `0`, `0.5`, `4`, `960`. Declare the unit with `time_unit` (`s`, `min` or `h`), one
-for both files or one per file:
+for both files or one per file (per sheet in a study's `meta`):
 
 ```toml
 time_unit = {input1 = "min", input3 = "h"}
@@ -35,7 +106,7 @@ Declare `value_type`, one for both files or one per file. The model fits linear 
 |---|---|---|
 | `linear_fc` | none | not used |
 | `log2_fc` | 2^v | not used |
-| `intensity` | v / v(baseline), per series | required: the reference time, in the file's own unit |
+| `intensity` | v / v(baseline), per series | required: the reference time, in the file's own unit (in a study also `first`) |
 | `log2_intensity` | 2^v, then as `intensity` | required |
 
 A series whose reference value is missing or zero is left out and listed in the run's `values.<input>.no_reference`.
@@ -45,7 +116,7 @@ A series whose reference value is missing or zero is left out and listed in the 
 Every output uses ptmweave's canonical ids: `P04637` for a protein or its mRNA, and `P04637-S-15-phospho` for a site.
 Gene symbols appear only in display columns (`gene`, `tf_gene`, `target_gene`).
 
-If `GeneID` already holds UniProt accessions, no id table is needed. Otherwise:
+If `GeneID` already holds UniProt accessions, no id table is needed. Otherwise, for separate files:
 
 ```bash
 tfopt ids-input --input1 input1.csv --input3 input3.csv      # writes ids_input.csv

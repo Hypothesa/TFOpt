@@ -26,9 +26,9 @@ def main(argv=None) -> int:
     p.add_argument("--max-upload-mb", type=float, default=DEFAULT_MAX_UPLOAD_BYTES / 2**20,
                    help="largest accepted upload in MB (default 50)")
     p.add_argument("--config", type=Path, default=None,
-                   help="config.toml whose settings (time grids included, not its paths) pre-fill the configuration "
-                        "(default: TFOPT_CONFIG, or in a clone the repository's config.toml; without one, enter the "
-                        "time grids)")
+                   help="config.toml whose settings (not its inputs) pre-fill the configuration "
+                        "(default: TFOPT_CONFIG, or in a clone the repository's config.toml; without one, "
+                        "TFOpt's defaults)")
     p.add_argument("--no-browser", action="store_true", help="only print the URL")
     args = p.parse_args(argv)
 
@@ -46,7 +46,7 @@ def main(argv=None) -> int:
     link = url(httpd, session)
     print(f"TFOpt app, working folder {session.workdir}")
     print(f"Settings from {session.config}" if session.config else
-          "No config.toml found: enter the time grids in the configuration step (or pass --config)")
+          "No config.toml found: TFOpt's default settings (or pass --config)")
     print(f"Open (the link contains this session's token; do not share it): {link}")
     print("Stop with Ctrl+C.", flush=True)
     if not args.no_browser:

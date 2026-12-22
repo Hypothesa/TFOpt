@@ -40,7 +40,7 @@ def _inputs(body) -> dict:
     given = body.get("inputs") or {}
     if not isinstance(given, dict):
         raise ValueError("inputs must be an object")
-    return {role: given[role] for role in (*INPUT_ROLES, "ids") if given.get(role)}
+    return {role: given[role] for role in ("study", *INPUT_ROLES, "ids") if given.get(role)}
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -166,6 +166,8 @@ class _Handler(BaseHTTPRequestHandler):
                 data = self.rfile.read(length)
                 saved = s.save_upload(role, filename, data)
                 out = {"path": saved, "bytes": len(data)}
+                if role == "study" and (s.resolve(saved) / "config.toml").exists():
+                    out["settings"] = s.config_settings(f"{saved}/config.toml")
                 if role == "config":
                     try:
                         out["settings"] = s.config_settings(saved)
@@ -174,8 +176,8 @@ class _Handler(BaseHTTPRequestHandler):
                         raise
                 self._json(200, out)
             elif path == "/api/example":
-                self._body_json()
-                self._json(200, s.use_example())
+                files = self._body_json().get("files")
+                self._json(200, s.use_example_files() if files else s.use_example())
             elif path == "/api/validate":
                 body = self._body_json()
                 self._json(200, s.validate(_inputs(body), body.get("settings") or {}))

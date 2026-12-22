@@ -93,8 +93,8 @@ function stats(target, pairs) {
     el('div', { class: 'v' }, typeof v === 'string' ? v : fmt(v)))));
 }
 
-const inputsReady = () => ROLES.every((r) => state.uploaded[r]);
-const declared = () => REQUIRED.every((g) => String(state.settings[g] || '').trim() !== '');
+const inputsReady = () => state.uploaded.study || ROLES.every((r) => state.uploaded[r]);
+const declared = () => state.uploaded.study || REQUIRED.every((g) => String(state.settings[g] || '').trim() !== '');
 
 // ------------------------------------------------------------------------------------------------ steps
 
@@ -141,8 +141,19 @@ function markUploaded(role, path, text) {
 function applyLoaded(settings) {
   state.loaded = { ...settings };
   state.settings = { ...structuredClone(state.defaults.values), ...structuredClone(settings) };
+  $('#condition').value = state.settings.condition || '';
   renderDeclarations();
   renderConfig();
+}
+
+// A study folder replaces the separate files, and a separate file replaces the study folder.
+function clearOther(role) {
+  const others = role === 'study' ? [...ROLES, ...OPTIONAL, 'config'] : role === 'config' ? [] : ['study'];
+  for (const r of others) {
+    delete state.uploaded[r];
+    $(`[data-status="${r}"]`).textContent = '';
+    $(`#drop-${r}`).classList.remove('has');
+  }
 }
 
 async function upload(input) {
@@ -155,9 +166,10 @@ async function upload(input) {
   try {
     const r = await api(`/api/upload?role=${role}&filename=${encodeURIComponent(file.name)}`,
       { method: 'POST', raw: file });
+    clearOther(role);
     markUploaded(role, r.path, `${file.name} → ${r.path} (${r.bytes.toLocaleString()} bytes)`);
-    if (r.settings) applyLoaded(r.settings);
-    msg('#inputs-msg', r.settings ? 'ok' : '', r.settings ? 'Settings read from config.toml.' : '');
+    if (r.settings || role === 'study') applyLoaded(r.settings || {});
+    msg('#inputs-msg', r.settings ? 'ok' : '', r.settings ? 'Settings read from its config.toml.' : '');
   } catch (e) {
     delete state.uploaded[role];
     status.textContent = '';
@@ -167,14 +179,13 @@ async function upload(input) {
   renderSteps();
 }
 
-async function useExample() {
+async function useExample(files) {
   state.validated = false;
   try {
-    const r = await api('/api/example', { method: 'POST', body: {} });
-    for (const role of OPTIONAL) {
-      delete state.uploaded[role]; $(`[data-status="${role}"]`).textContent = ''; $(`#drop-${role}`).classList.remove('has');
-    }
-    for (const role of ROLES) markUploaded(role, r.files[role], `example → ${r.files[role]}`);
+    const r = await api('/api/example', { method: 'POST', body: { files } });
+    clearOther('study');
+    clearOther('input1');
+    for (const role of Object.keys(r.files)) markUploaded(role, r.files[role], `example → ${r.files[role]}`);
     applyLoaded(r.settings);
     msg('#inputs-msg', 'ok', 'The example inputs and its settings are loaded.');
   } catch (e) {
@@ -272,7 +283,6 @@ function readField(name, input) {
   else if (Array.isArray(def)) state.settings[name] = parseGrid(raw) || [];
   else if (typeof def === 'number') state.settings[name] = Number(raw);
   else state.settings[name] = raw;
-  if (GRIDS.includes(name)) renderDeclarations();
 }
 
 function renderConfig() {
@@ -285,7 +295,7 @@ function renderConfig() {
 function changedSettings() {
   const out = {};
   for (const [k, v] of Object.entries(state.settings)) {
-    if (GRIDS.includes(k) || JSON.stringify(v) !== JSON.stringify(state.defaults.values[k])) out[k] = v;
+    if (JSON.stringify(v) !== JSON.stringify(state.defaults.values[k])) out[k] = v;
   }
   return out;
 }
@@ -405,7 +415,11 @@ async function init() {
   for (const b of $$('#steps button')) b.addEventListener('click', () => go(b.dataset.step));
   for (const b of $$('[data-goto]')) b.addEventListener('click', () => go(b.dataset.goto));
   for (const i of $$('input[type=file]')) i.addEventListener('change', () => upload(i));
-  $('#example').addEventListener('click', useExample);
+  $('#example').addEventListener('click', () => useExample(false));
+  $('#example-files').addEventListener('click', () => useExample(true));
+  $('#condition').addEventListener('input', (e) => {
+    state.settings.condition = e.target.value.trim(); state.validated = false; renderSteps();
+  });
   $('#to-validation').addEventListener('click', () => { go('validation'); validate(); });
   $('#to-configuration').addEventListener('click', () => go('configuration'));
   $('#reset').addEventListener('click', () => { applyLoaded(state.loaded); });

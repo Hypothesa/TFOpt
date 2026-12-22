@@ -10,7 +10,7 @@ Value types (PhosKinTime CONTRACTS.md section 3): ``linear_fc`` is taken as it i
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -22,13 +22,16 @@ from tfopt.processing.timecols import (check_header, format_time, parse_time_hea
                                        unit_name)
 
 #: The declared kinds of value and the spellings accepted for them.
-VALUE_NAMES = {"linear_fc": ("linear_fc", "fc", "fold_change", "linear fc"),
-               "log2_fc": ("log2_fc", "log2_ratio", "log2 fc"), "intensity": ("intensity",),
-               "log2_intensity": ("log2_intensity", "log2 intensity")}
+VALUE_NAMES = {"linear_fc": ("linear_fc", "fc", "fold_change", "linear", "linear fc"),
+               "log2_fc": ("log2_fc", "log2fc", "log2_fold_change", "log2_ratio", "log2 fc"),
+               "intensity": ("intensity", "linear_intensity"),
+               "log2_intensity": ("log2_intensity", "log2intensity", "log2 intensity")}
 VALUE_TYPES = tuple(VALUE_NAMES)
 _VALUE = {alias: name for name, aliases in VALUE_NAMES.items() for alias in aliases}
 #: Status of a series left out because its reference value is missing or zero (not an id status).
 NO_REFERENCE = "no_reference"
+#: Status of a study's series left out because it has no value at some time (not an id status).
+INCOMPLETE = "incomplete"
 #: The two data files; a declaration may differ between them.
 DATA_INPUTS = ("input1", "input3")
 #: Columns of a data file that are not times: identifiers and display.
@@ -104,6 +107,9 @@ class Prepared:
         network (dict): the provenance record of the network.
         time (dict), values (dict): the declarations and times of the data files.
         ms_time_points, time_points (list): the times of input1 and input3 in minutes.
+        study (dict | None): the record of the study folder the tables come from.
+        sources (dict): the files the user gave, by name, for provenance.
+        network_folder (Path | None): the folder the network was read from.
     """
 
     input1: pd.DataFrame
@@ -117,6 +123,9 @@ class Prepared:
     values: dict
     ms_time_points: list
     time_points: list
+    study: dict | None = None
+    sources: dict = field(default_factory=dict)
+    network_folder: Path | None = None
 
     def write(self, folder) -> dict:
         """Write input1.csv, input3.csv and input4.csv into ``folder``; returns their paths."""
@@ -216,26 +225,46 @@ def prepare_inputs(input1, input3, network, *, ids=None, time_unit=None, value_t
     table = None if ids is None else read_ids(ids)
     d1, t1, m1, e1, u1 = _data_table(input1, "input1", decl["input1"], table)
     d3, t3, m3, e3, u3 = _data_table(input3, "input3", decl["input3"], table)
+    given = {k: Path(v) for k, v in (("input1", input1), ("input3", input3), ("ids", ids))
+             if v is not None and not isinstance(v, pd.DataFrame)}
+    return assemble((d1, m1), (d3, m3), read_network(network), decl, e1 + e3, u1 + u3, times={"input1": t1, "input3": t3},
+                    sources=given, network_folder=Path(network))
+
+
+def assemble(data1, data3, net, decl, entities, unresolved, *, times=None, study=None, sources=None,
+             network_folder=None) -> Prepared:
+    """Put the two converted data tables and the network together.
+
+    Args:
+        data1, data3 (tuple): ``(table, times in minutes)`` of input1 and input3.
+        net (dict): ``read_network``'s result.
+        decl (dict): per input ``time_unit``, ``value_type`` and ``baseline``.
+        entities, unresolved (list): rows of ``Prepared.entities`` and ``Prepared.unresolved``.
+        times (dict | None): the times as declared, per input (None: a study, whose record has them per sheet).
+        study, sources, network_folder: As in `Prepared`.
+    """
+    (d1, m1), (d3, m3) = data1, data3
     # Files in different units can give one time two float values (0.1 h, 6 min): input3's is used for both.
     snapped = [next((r for r in m3 if np.isclose(t, r, rtol=1e-9, atol=1e-12)), t) for t in m1]
     if snapped != m1:
         d1 = d1.rename(columns=dict(zip(map(format_time, m1), map(format_time, snapped))))
         m1 = snapped
-    edges, symbols, record = tf_edges(read_network(network))
+    edges, symbols, record = tf_edges(net)
     if edges.empty:
-        raise ValueError(f"network {network}: no tf->gene edge")
-    entities = pd.DataFrame(e1 + e3, columns=["table", "input", "id", "gene"])
+        raise ValueError(f"network {network_folder}: no tf->gene edge")
+    entities = pd.DataFrame(entities, columns=["table", "input", "id", "gene"])
     genes = {i.split("-")[0]: g for i, g in zip(entities["id"], entities["gene"]) if g}
     genes = {**genes, **symbols}     # one symbol per accession: the network's, where it has one
     entities["gene"] = [genes.get(i.split("-")[0]) for i in entities["id"]]
     time = {"input_layout": "named_times/1"}
     values = {"fitted_scale": "linear_fc"}
-    for name, times, minutes in (("input1", t1, m1), ("input3", t3, m3)):
-        time[name] = {"time_unit": decl[name]["time_unit"], "times": times, "times_min": minutes}
+    for name, minutes in (("input1", m1), ("input3", m3)):
+        time[name] = {"time_unit": decl[name]["time_unit"] if times else "min", "times": times[name] if times else minutes,
+                      "times_min": minutes}
         values[name] = {**{k: decl[name][k] for k in ("value_type", "baseline")},
-                        "no_reference": [u[1] for u in u1 + u3 if u[0] == name and u[2] == NO_REFERENCE]}
-    return Prepared(d1, d3, edges, genes, entities, pd.DataFrame(u1 + u3, columns=UNRESOLVED_COLUMNS), record, time,
-                    values, m1, m3)
+                        "no_reference": [u[1] for u in unresolved if u[0] == name and u[2] == NO_REFERENCE]}
+    return Prepared(d1, d3, edges, genes, entities, pd.DataFrame(unresolved, columns=UNRESOLVED_COLUMNS), record, time,
+                    values, m1, m3, study, sources or {}, network_folder)
 
 
 def entity_id(accession, psite=None) -> str:

@@ -42,17 +42,28 @@ From a clone of the repository, with [Pixi](https://pixi.sh):
 
 ```bash
 pixi install
-pixi run tfopt example my-project                       # a synthetic example project (config.toml, two CSVs, a network)
-pixi run tfopt validate --config my-project/config.toml
-pixi run tfopt run --config my-project/config.toml      # or: pixi run tfopt-local --config my-project/config.toml
+pixi run tfopt example my_study       # a synthetic study folder
+pixi run tfopt validate my_study
+pixi run tfopt run my_study           # results in my_study/results_tfopt
 ```
 
 TFOpt installs three commands: `tfopt` (subcommands `run`, `validate`, `bundle`, `readout`, `figures`, `network`,
 `similarity`, `diagram`, `example`, `ids-input`, `convert-input4`, `app`), `tfopt-local` (the fit with the options of earlier versions) and
-`tfopt-app` (a guided GUI in the browser). The library is `tfopt.api` (`load_config`, `RunConfig`, `validate_inputs`,
+`tfopt-app` (a guided GUI in the browser). The library is `tfopt.api` (`load_study`, `load_config`, `RunConfig`, `validate_inputs`,
 `run`, `read_results`). See [Command line](https://bibymaths.github.io/TFOpt/Documentation/cli.html).
 
-A run reads one `config.toml`: the one given with `--config`, else `TFOPT_CONFIG`, else the clone's. Paths resolve
+The input is one folder, the study folder of PhosKinTime:
+
+- `data.xlsx`: sheets `mrna`, `protein` and `phospho` with one column per time, and `meta` with the time unit and the kind of
+  value of each sheet (TFOpt assumes neither).
+- `network/`: a [ptmweave](https://github.com/bibymaths/ptmweave) network; its `tf->gene` edges are fitted.
+- `config.toml` (optional): a `[tfopt]` table with settings.
+
+See [Inputs](https://bibymaths.github.io/TFOpt/Documentation/inputs.html).
+
+### Separate files
+
+Instead of a folder, a run can read one `config.toml` that names separate files: the one given with `--config`, else `TFOPT_CONFIG`, else the clone's. Paths resolve
 relative to that file. The shipped `config.toml` points at user-supplied inputs in `data/`; it never substitutes the
 tutorial data.
 
@@ -67,7 +78,7 @@ Time columns are named by their time (`0`, `0.5`, `4`), and `time_unit` and `val
 neither. `GeneID` holds UniProt accessions, or names that `ids` (from `ptmweave map --key`) maps to them. input1 series are
 taken at the RNA times by actual time. See [Inputs](https://bibymaths.github.io/TFOpt/Documentation/inputs.html).
 
-Results go to `paths.results_dir`: the workbook `tfopt_results.xlsx` (Alpha Values, Beta Values with `Source`,
+Results go to the results folder: the workbook `tfopt_results.xlsx` (Alpha Values, Beta Values with `Source`,
 Residuals, Observed, Estimated, Optimization Results, KKT Diagnostics, KKT Multipliers, Prediction Check, Entities, Metadata), `multistart_summary.csv`,
 `multistart_params.npz`, `diagnostics.json`, `run_config.json`, fit plots, fit-analysis figures, LaTeX tables,
 `report.html` and the run bundle `<results>.tfopt.zip`. Use a new results folder for each run.

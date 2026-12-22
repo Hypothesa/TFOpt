@@ -1,13 +1,12 @@
 from tfopt import api
 from tfopt.bundle import check_bundle
-from tfopt.examples import write_example
+from tfopt.examples import write_example_study
 
-# 1. Inputs: the synthetic example (or your own config.toml / input1.csv / input3.csv / network folder)
-config_file = write_example("my-project")
+# 1. Input: the synthetic example study (or your own folder with data.xlsx and network/)
+study = write_example_study("my_study")
 
-# 2. Configure: config.toml plus overrides (or build api.RunConfig(input1=..., input3=..., network=..., results_dir=...,
-#    time_unit=..., value_type=...); the last two have no default)
-config = api.load_config(config_file, n_starts=4, prediction_transform="clip", plots=False)
+# 2. Configure: every setting has a default; change what you need
+config = api.load_study(study, n_starts=4, prediction_transform="clip", plots=False)
 
 # 3. Check the inputs
 report = api.validate(config)

@@ -42,6 +42,7 @@ non-converged fits never count as validation success.
 | `tests/test_kkt_diagnostics.py` | KKT multipliers and the four residuals, as KinOpt 0.11 |
 | `tests/test_prediction_transform.py` | `prediction_transform` `clip`, `none`, `softplus` in the objective, Estimated and fit-analysis |
 | `tests/test_t6_series.py` | TF base series (T6) and time alignment (T6c); see [TF Base Series](tfopt/tf_series.md#tests) |
+| `tests/test_incomplete_tf_data.py` | TFs with phosphosites only (known weights recovered, outputs without a TF-level row) and gaps: what is reported, filled and never filled |
 | `tests/test_pipeline.py` | Bad inputs and mapping, metric edge cases, the end-to-end CSV-to-report run, `start_seed`, the opt-in, non-overwriting ODE copy |
 | `tests/test_api.py` | `tfopt.api`, the `tfopt` command and the example project |
 | `tests/test_bundle.py` | Run bundles: round trip, hashes, tampering, the contract |
@@ -68,31 +69,9 @@ measuring both.
 
 ---
 
-## Validation record
+## Limits
 
-What was run when the standalone package was validated (Linux x86-64; macOS resolutions are in `pixi.lock`, macOS
-execution was not tested). These are records of those runs, not guarantees for later versions.
-
-| Command or check | Observed result |
-|---|---|
-| `pixi run -e dev check-import` | All modules imported without parent checkouts |
-| `pixi run -e dev test-cov` | 53 tests passed, none skipped; 58 % in-process coverage (objective and prediction core 100 %, optimizer runner 95 %, feasibility geometry 95 %; the end-to-end runs in separate processes are not counted) |
-| `pixi run -e docs docs-build` | No documentation issues reported |
-| `TFOPT_CONFIG=notebooks/data/toy.toml pixi run tfopt-local` | CSV-to-report pipeline passed; the known α and β recovered, MSE about 2.1e-15, constraint violation 0, projected-gradient infinity norm about 1.56e-8 |
-| `TFOPT_CONFIG=notebooks/data/toy.toml pixi run tfopt-fitanalysis` | Every retained fit-analysis plot drawn |
-| Notebooks 00–09 | Executed in separate kernels |
-| Readout, curve similarity, figures and diagrams on the tutorial dataset | Nine readout tables; five aligned complete curves; ten figure families in PNG, SVG and PDF; two diagrams with the configured bounds |
-| Docker build (with a temporary proxy CA), then the tutorial dataset | Passed |
-
-The regression fixture was captured by executing the original TFOpt Numba objective before the JAX port; all seven
-losses and positive predictions match within 1e-12 relative tolerance. The tutorial dataset includes signed β
-(`[1.2, -0.2]`) and different regulator and site counts.
-
-The ranking and collapsed-stick convergence defects were reproduced by tests before they were fixed: feasible fits
-are ranked by objective despite round-off-sized violations, a collapsed α stick is recovered, and refinement that
-exhausts its iteration budget reports failure.
-
-**Limits.** No production biological dataset and no macOS runtime were validated with these runs. Local convergence
+The tests use invented data; no biological dataset and no macOS run is part of them. Local convergence
 does not prove global optimality or unique identifiability; MAE/L1 and the clip are nonsmooth. JAXopt prints an
 upstream maintenance deprecation warning, and the retained plotting methods emit upstream Matplotlib/Seaborn warnings.
 

@@ -1,12 +1,6 @@
 # TF base series and time alignment (design note, T6/T6c)
 
-The first part describes the model, for any dataset. The sections on the two defects and the runs are history: they quote
-numbers of TFOpt's original dataset, which is not part of the repository, and the two control options exist to reproduce it.
-
-This note records the approved model of a TF's activity (DECISIONS_T6, owner decision) and the two defects it
-corrects. Only the regulator base series $X_i$ and the time alignment of input1 changed. The objective, the
-constraints and the bounds are unchanged.
-The settings are described in the [Configuration Reference](../configuration.md); the model as a whole in
+How TFOpt builds the activity of a TF from its data (DECISIONS_T6, owner decision). The settings are described in the [Configuration Reference](../configuration.md); the model as a whole in
 [TF Optimization](README.md).
 
 ## Model
@@ -19,7 +13,10 @@ R_i(t) & \text{otherwise, if TF } i \text{ has input3 mRNA} \quad \text{source} 
 \end{cases}
 $$
 
-A TF with neither series is excluded together with its edges, and each excluded edge is logged.
+A TF with neither, but with phosphosites, has no $X_i$ term. Its activity is
+$A_i(t) = \sum_s \beta_{is} S_{is}(t)$ with $\sum_s \beta_{is} = 1$ (since 0.3.2,
+[issue 24](https://github.com/bibymaths/TFOpt/issues/24)). A TF without any series is excluded together with its edges, and each
+excluded edge is logged. The rules for gaps are in [Inputs](../inputs.md#missing-data).
 
 $$
 A_i(t) = \beta_{i0}\,X_i(t) + \sum_{s\in\mathcal{S}_i} \beta_{is}\,S_{is}(t), \qquad
@@ -33,8 +30,8 @@ $$
 + \lambda_1\lVert\beta\rVert_1 + \lambda_2\lVert\beta\rVert_2^2
 $$
 
-This was loss_type 5 at the time of this note; its penalty is now scaled to the data ([Metrics](../metrics.md)). The regularisation
-acts on the β block.
+This is loss_type 5, the default. The penalty acts on β, and $\lambda_1$ and $\lambda_2$ are scaled to the data
+([Metrics](../metrics.md)).
 
 The constraints are $\sum_i \alpha_{ji} = 1$ and $0 \le \alpha_{ji} \le 1$ per target, over real edges only. For each TF,
 $\beta_{i0} + \sum_s \beta_{is} = 1$ within the configured β bounds.
@@ -53,28 +50,9 @@ simulated TF protein drives transcription. The TF's own mRNA is only a fallback 
 | `ms_alignment` | `by_time` (default), `legacy_position` | how input1 series are taken at the RNA times |
 
 The Beta Values sheet has a `Source` column. On each TF-level row (empty PSite) it gives the series that β multiplies
-(`protein`, `mrna`, or `first_site` in the legacy control). On site rows it reads `site`. Fit-analysis
+(`protein`, `mrna`, or `first_site` in the legacy control). On site rows it reads `site`. A TF fitted from its sites alone has only site rows. Fit-analysis
 (`tfopt.fitanalysis`) rebuilds signals from this column. Workbooks without the column were written before T6, and
 fit-analysis reads them with the legacy rules.
-
-## Defect T6: the "protein" β multiplied a phosphosite
-
-Up to this change the loader skipped every input1 row whose Psite did not start with `S_`/`T_`/`Y_`. That
-included the protein row, whose Psite is empty. The loader then used the TF's first remaining row, its first
-phosphosite in file order, as the "protein" series. The rule was introduced in commit `085e15f` (2025‑04‑22).
-
-In the shipped workbook (`tfopt_results.xlsx`, sha256 `8ff6c012…`), 34 of the 149 TFs therefore had their "protein"
-β applied to a phosphosite. The other 115 used their mRNA. With that rule, all 16 `Estimated` targets are rebuilt from
-the inputs to within 6.7e‑16.
-
-## Defect T6c: positional time alignment
-
-input1 has 14 MS columns at 0, 0.5, 0.75, 1, 2, 4, 8, 16, 30, 60, 120, 240, 480 and 960 min. input3 has 9 RNA
-columns at 4, 8, 15, 30, 60, 120, 240, 480 and 960 min. Taking "the last 9 MS columns" paired RNA 15 min with MS
-16 min. Every input1 series is now taken at the RNA times by actual time. Where the MS grid has the RNA time, the value
-is copied unchanged. Otherwise it is PCHIP-interpolated over the full MS grid; here that applies only at t = 15, which
-lies between 8 and 16. `ms_alignment = "legacy_position"` keeps the old pairing, with a logged warning, so the shipped
-workbook can be reproduced.
 
 ## Tests
 
@@ -91,7 +69,31 @@ With `TFOPT_T6_DATA` pointing at the shipped data, the file also checks that `le
 `legacy_position` reproduces the shipped `Estimated` sheet to 1e‑12, and that a rebuild from the shipped inputs works.
 The sha256 of each file is checked first.
 
-## Adopted result (DECISIONS_T6)
+## History
+
+This section quotes numbers of TFOpt's original dataset, which is not part of the repository. The two control options exist to
+reproduce it.
+
+### Defect T6: the "protein" β multiplied a phosphosite
+
+Up to this change the loader skipped every input1 row whose Psite did not start with `S_`/`T_`/`Y_`. That
+included the protein row, whose Psite is empty. The loader then used the TF's first remaining row, its first
+phosphosite in file order, as the "protein" series. The rule was introduced in commit `085e15f` (2025‑04‑22).
+
+In the shipped workbook (`tfopt_results.xlsx`, sha256 `8ff6c012…`), 34 of the 149 TFs therefore had their "protein"
+β applied to a phosphosite. The other 115 used their mRNA. With that rule, all 16 `Estimated` targets are rebuilt from
+the inputs to within 6.7e‑16.
+
+### Defect T6c: positional time alignment
+
+input1 has 14 MS columns at 0, 0.5, 0.75, 1, 2, 4, 8, 16, 30, 60, 120, 240, 480 and 960 min. input3 has 9 RNA
+columns at 4, 8, 15, 30, 60, 120, 240, 480 and 960 min. Taking "the last 9 MS columns" paired RNA 15 min with MS
+16 min. Every input1 series is now taken at the RNA times by actual time. Where the MS grid has the RNA time, the value
+is copied unchanged. Otherwise it is PCHIP-interpolated over the full MS grid; here that applies only at t = 15, which
+lies between 8 and 16. `ms_alignment = "legacy_position"` keeps the old pairing, with a logged warning, so the shipped
+workbook can be reproduced.
+
+### Adopted result (DECISIONS_T6)
 
 The fixed run (`tf_protein_source = "protein_then_mrna"`, `ms_alignment = "by_time"`) is adopted as TFOpt's corrected
 result. All three runs below used the same settings:

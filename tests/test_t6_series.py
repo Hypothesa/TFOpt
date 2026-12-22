@@ -50,7 +50,7 @@ def _layout(tmp_path, ms=TOY_TIMES, rna=TOY_TIMES):
     input1.loc[input1.Psite == '', 'Psite'] = np.nan          # as pandas reads an empty CSV cell
     input3 = pd.DataFrame([['TFB', *(70 + np.arange(9.))], ['TFD', *(80 + np.arange(9.))], ['G1', *np.ones(9)]],
                           columns=['GeneID', *rna_cols])
-    input4 = pd.DataFrame({'Source': ['TFA', 'TFB', 'TFC', 'TFD', 'TFE'], 'Target': ['G1'] * 5})
+    input4 = pd.DataFrame({'Source': ['TFA', 'TFB', 'TFC', 'TFD', 'TFE', 'TFX'], 'Target': ['G1'] * 6})
     for name, frame in [('input1.csv', input1), ('input3.csv', input3), ('input4.csv', input4)]:
         frame.to_csv(tmp_path / name, index=False)
     return tmp_path
@@ -86,10 +86,12 @@ def test_series_selection(tmp_path):
     d = _layout(tmp_path)
     s = build_tf_series(pd.read_csv(d / 'input1.csv'), pd.read_csv(d / 'input3.csv'),
                         ms_time_points=TOY_TIMES, rna_time_points=TOY_TIMES)
-    assert s.sources == {'TFA': 'protein', 'TFC': 'protein', 'TFB': 'mrna', 'TFD': 'mrna', 'G1': 'mrna'}
+    assert s.sources == {'TFA': 'protein', 'TFC': 'protein', 'TFB': 'mrna', 'TFD': 'mrna', 'G1': 'mrna',
+                         'TFE': 'Y_9'}
     np.testing.assert_array_equal(s.protein['TFB'], 70 + np.arange(9.))      # mRNA fallback
     assert s.labels['TFB'] == ['S_5']                                        # its own site kept
-    assert 'TFE' not in s.tf_ids and 'TFE' in s.excluded                     # neither series: excluded
+    np.testing.assert_array_equal(s.protein['TFE'], 60 + np.arange(9.))      # sites only: its site is the base series
+    assert s.sites['TFE'] == [] and not s.excluded
     mrna = build_tf_series(pd.read_csv(d / 'input1.csv'), pd.read_csv(d / 'input3.csv'), source='mrna',
                            ms_time_points=TOY_TIMES, rna_time_points=TOY_TIMES)
     assert set(mrna.tf_ids) == {'TFB', 'TFD', 'G1'} and set(mrna.excluded) == {'TFA', 'TFC', 'TFE'}
@@ -114,10 +116,11 @@ def test_filter_drops_edges_of_excluded_tf(tmp_path, series_log):
     out = load_and_filter_data(input1=d / 'input1.csv', input3=d / 'input3.csv', input4=d / 'input4.csv',
                                ms_time_points=TOY_TIMES, rna_time_points=TOY_TIMES, with_sources=True)
     genes, *_, reg_map, sources = out
-    assert genes == ['G1'] and reg_map['G1'] == ['TFA', 'TFB', 'TFC', 'TFD']
-    assert sources == {'TFA': 'protein', 'TFB': 'mrna', 'TFC': 'protein', 'TFD': 'mrna'}
+    assert genes == ['G1'] and reg_map['G1'] == ['TFA', 'TFB', 'TFC', 'TFD', 'TFE']
+    assert sources == {'TFA': 'protein', 'TFB': 'mrna', 'TFC': 'protein', 'TFD': 'mrna', 'TFE': 'Y_9'}
     assert any('TFB' in m and 'mRNA' in m and 'fallback' in m for m in series_log)       # fallback logged
-    assert any('TFE' in m and 'G1' in m and 'excluded' in m for m in series_log)         # exclusion logged
+    assert any('TFE' in m and 'phosphosites alone' in m for m in series_log)
+    assert any('TFX' in m and 'G1' in m and 'excluded' in m for m in series_log)         # no series: exclusion logged
     assert not any(m.startswith('TF TFA:') or m.startswith('TF TFC:') for m in series_log)
 
 
@@ -271,7 +274,7 @@ def test_dropped_target_is_logged(tmp_path, series_log):
     input3.loc[len(input3)] = ['G2', *np.ones(9)]
     input3.to_csv(d / 'input3.csv', index=False)
     input4 = pd.read_csv(d / 'input4.csv')
-    input4.loc[len(input4)] = ['TFE', 'G2']                                   # G2's only TF has no series
+    input4.loc[len(input4)] = ['TFX', 'G2']                                   # G2's only TF has no series
     input4.to_csv(d / 'input4.csv', index=False)
     genes = load_and_filter_data(input1=d / 'input1.csv', input3=d / 'input3.csv', input4=d / 'input4.csv',
                                  ms_time_points=TOY_TIMES, rna_time_points=TOY_TIMES)[0]

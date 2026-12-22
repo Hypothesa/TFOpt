@@ -14,18 +14,20 @@ A_i(t) = \beta_{i0}\, X_i(t) + \sum_{s\in\mathcal{S}_i} \beta_{is}\, S_{is}(t)
 $$
 
 - $X_i(t)$ is the base series of TF *i*: its `input1` protein row (empty Psite) or, without one, its `input3` mRNA
-  (logged). A TF with neither is excluded with its edges (logged). $S_{is}(t)$ are the TF's own `input1`
+  (logged). A TF with neither but with phosphosites has no $X_i$ term: its activity is the sum over its sites. A TF without any
+  series is excluded with its edges (logged); see [Missing data](../inputs.md#missing-data). $S_{is}(t)$ are the TF's own `input1`
   phosphosite rows (`S_`/`T_`/`Y_`). input1 series are taken at the RNA times by actual time. See
   [TF Base Series](tf_series.md) for the choice of $X_i$ and the time alignment (T6/T6c).
 - Constraints: $0 \le \alpha_{ji} \le 1$ with $\sum_i \alpha_{ji} = 1$ for every target, over its real edges only
   (padded regulator slots are fixed to zero and never absorb α); $\beta$ between `lower_bound` and `upper_bound` with
-  $\beta_{i0} + \sum_s \beta_{is} = 1$ for every TF. β may be negative. A TF without sites has a single β fixed at 1.
+  $\beta_{i0} + \sum_s \beta_{is} = 1$ for every TF. β may be negative. A TF with one series has a single β, which the
+  constraint fixes at 1: it is not a result.
 - The objective is the loss between the observed target series and $\hat R_j(t)$ at the RNA times; the default is
   `loss_type` 5 (MSE plus an elastic-net penalty on β, scaled to the data, see [Metrics](../metrics.md)). The clip at zero (the default
   `prediction_transform`) is the same function in the objective and in the Estimated sheet.
 
 The parameter vector is α (target-major, padded to the largest regulator count) followed by β (TF-major: the
-TF-level term first, then its sites).
+TF-level term first, if it has one, then its sites).
 
 This is a local nonconvex problem. A feasible converged fit is not a proof of a unique or global optimum.
 
@@ -94,7 +96,8 @@ pixi run tfopt run --config config.toml        # or: tfopt-local --config config
 | `<results folder name>.tfopt.zip` | The [run bundle](../bundle.md) |
 
 In `Beta Values`, a blank `PSite` is the TF-level row; its `Source` gives the series that β multiplies (`protein`,
-`mrna`, or `first_site` in the legacy control); site rows read `site`. The workbook is copied into
+`mrna`, or `first_site` in the legacy control); site rows read `site`. A TF fitted from its phosphosites alone has no TF-level
+row. The workbook is copied into
 `paths.ode_data_dir` only with `copy_to_ode_data_dir`.
 
 ---

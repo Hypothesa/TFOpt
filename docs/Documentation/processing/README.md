@@ -68,11 +68,12 @@ Selects each TF's base series and sites (T6, [design note](../tfopt/tf_series.md
 (T6c):
 
 - `build_tf_series` uses the TF's input1 protein row (empty Psite) as its base series; without one, the TF's input3
-  mRNA, which is logged. A TF with neither is excluded together with its edges, also logged. The TF's own
-  `S_`/`T_`/`Y_` rows are its sites. A TF without sites has a single TF-level β fixed at 1.
+  mRNA, which is logged. The TF's own `S_`/`T_`/`Y_` rows are its sites; a TF with neither protein nor mRNA is fitted from them
+  alone. A TF without any series is excluded together with its edges, also logged.
 - `align_to_rna` takes an input1 series at the RNA times by actual time: copied where the MS grid has the time,
   PCHIP-interpolated over the full MS grid otherwise (`ms_alignment = "by_time"`); `"legacy_position"` keeps the
   earlier positional pairing of the last columns, for control runs only.
+- `gap_notes` says in words what each incomplete series means for its TF.
 - `log_tf_sources` logs the source of every TF's series and the edges dropped.
 
 ---

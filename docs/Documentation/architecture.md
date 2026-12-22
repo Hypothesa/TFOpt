@@ -142,6 +142,7 @@ methods, regulator masks and reproducibility settings without changing positiona
 - T6/T6c ([TF Base Series](tfopt/tf_series.md)): the TF base series is the input1 protein row, else the TF's mRNA,
   and input1 series are taken at the RNA times by actual time. The former rules remain available as
   `tf_protein_source = "legacy_first_site"` and `ms_alignment = "legacy_position"` for control runs.
+- A TF with phosphosites but no protein and no mRNA is fitted from its sites (since 0.3.2; it was dropped before).
 - The default solver is `scipy-slsqp` (exact constraints, analytic JAX gradients, as KinOpt); bare `SLSQP` and
   `trust-constr` names raise an error. No automatic normalization is added.
 - The time grids come from the column names of the data files (from the configuration up to 0.2): there is no built-in RNA

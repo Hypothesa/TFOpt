@@ -131,10 +131,13 @@ def differences(kinopt, tfopt, results):
     alpha = {(site(t), gene[s]): float(a) for s, t, a in zip(w["kinase_id"], w["site_id"], w["alpha"])}
     dropped = {(site(e["target_id"]), gene[e["source_id"]]) for e in record["dropped_edges"]}
     lost = {"KIN4": {("SUBA S30", "KIN4"), ("SUBB S15", "KIN4")}, "KIN5": {("SUBA Y40", "KIN5"), ("SUBB T25", "KIN5")}}
-    report("kinopt drops the edges of KIN4 and KIN5 only, and its bundle lists them",
-           dropped == lost["KIN4"] | lost["KIN5"] and set(alpha) == network - dropped, f"{len(alpha)} of {len(network)} edges fitted")
+    # KinOpt 0.12.1 and later fit KIN5 from its declared drive; 0.12.0 dropped it like KIN4 (KinOpt#22).
+    fits_drive = bool(record.get("declared_drives"))
+    gone = lost["KIN4"] if fits_drive else lost["KIN4"] | lost["KIN5"]
+    report(f"kinopt drops the edges of {'KIN4' if fits_drive else 'KIN4 and KIN5'} only, and its bundle lists them",
+           dropped == gone and set(alpha) == network - dropped, f"{len(alpha)} of {len(network)} edges fitted")
     flagged = {site(t) for t, c in zip(w["site_id"], w["conditional"]) if c}
-    report("kinopt flags the sites that lost one of their kinases", flagged == {"SUBA S30", "SUBA Y40"}, ", ".join(sorted(flagged)))
+    report("kinopt flags the sites that lost one of their kinases", flagged == ({"SUBA S30"} if fits_drive else {"SUBA S30", "SUBA Y40"}), ", ".join(sorted(flagged)))
 
     meta = json.loads((results / "metadata.json").read_text()).get("inputs_report") or {}
     data = meta.get("kinases_without_data") or {}
@@ -146,19 +149,24 @@ def differences(kinopt, tfopt, results):
     report("phoskintime keeps KIN3, driven by its phosphosites", [gene[k] for k in data.get("sites_driven") or ()] == ["KIN3"])
     report("the site without any kinase is listed", [site(f"{p}_{q}") for p, q in data.get("sites_without_any_kinase") or ()] == ["SUBB S15"])
     compared = meta.get("kinopt_kinase_fallback") or {}
-    report("the two edge sets differ by the declared-drive kinase only, which is exempt", compared.get("status") == "match"
-           and [gene[k] for k in compared.get("declared_drive") or ()] == ["KIN5"] and set(used) - set(alpha) == lost["KIN5"]
+    exempt = [] if fits_drive else ["KIN5"]
+    report("the two edge sets are the same" if fits_drive else
+           "the two edge sets differ by the declared-drive kinase only, which is exempt", compared.get("status") == "match"
+           and [gene[k] for k in compared.get("declared_drive") or ()] == exempt
+           and set(used) - set(alpha) == (set() if fits_drive else lost["KIN5"])
            and not any(compared.get(k) for k in ("only_kinopt", "only_phoskintime", "expected")), f"status {compared.get('status')}")
     declared = meta.get("declared_drive_sites") or {}
     shared, alone = ([site("_".join(x)) for x in declared.get(k) or ()] for k in ("sites", "not_fitted"))
-    report("the sites of the declared-drive kinase are listed", shared == ["SUBA Y40"] and alone == ["SUBB T25"],
+    report("no site needs a weight that kinopt did not fit" if fits_drive else "the sites of the declared-drive kinase are listed",
+           (shared, alone) == (([], []) if fits_drive else (["SUBA Y40"], ["SUBB T25"])),
            f"with other kinases {shared}, not fitted by kinopt {alone}")
-    drive = {s for s, _ in lost["KIN5"]}
+    drive = set() if fits_drive else {s for s, _ in lost["KIN5"]}
     same = {e: alpha[e] for e in used if e[0] not in drive}
     report("phoskintime uses kinopt's alpha on every other site", all(abs(used[e] - a) < 1e-12 for e, a in same.items()), f"{len(same)} edges")
-    report("the edges on the declared-drive kinase's sites take the default weight 1", all(used[e] == 1 for e in used if e[0] in drive)
-           and any(a != 1 for e, a in alpha.items() if e[0] in drive), "kinopt: " + ", ".join(
-               f"{e[1]} {a:.3f}" for e, a in alpha.items() if e[0] in drive))
+    if not fits_drive:
+        report("the edges on the declared-drive kinase's sites take the default weight 1", all(used[e] == 1 for e in used if e[0] in drive)
+               and any(a != 1 for e, a in alpha.items() if e[0] in drive), "kinopt: " + ", ".join(
+                   f"{e[1]} {a:.3f}" for e, a in alpha.items() if e[0] in drive))
 
     t = pd.read_parquet(BytesIO(member(tfopt, "tables/edge_weights.parquet")))
     level = pd.read_parquet(BytesIO(member(tfopt, "tables/regulator_weights.parquet")))
@@ -289,6 +297,10 @@ def main():
         kinase["id"] = kinase["site_id"].where(kinase["site_id"].notna(), kinase["kinase_id"])
         kin = {i: g.set_index("time")["value"].to_dict() for t, c in ((observed, "site_id"), (kinase, "id"))
                for i, g in t.groupby(c)}
+        # a declared drive (0.12.1 and later) is a series of the study's mechanism, not a measured one
+        record = json.loads(member(good["kinopt"], "manifest.json")).get("kinase_data") or {}
+        drives = {d["kinase"] for d in record.get("declared_drives") or ()}
+        kin = {i: v for i, v in kin.items() if i not in drives}
         diff = largest(kin, {i: ms[i] for i in kin})
         report("kinopt series equal phoskintime's replicate means", diff < 1e-9, f"{len(kin)} series, largest difference {diff:.1e}")
 

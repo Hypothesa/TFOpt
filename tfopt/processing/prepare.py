@@ -110,6 +110,8 @@ class Prepared:
         study (dict | None): the record of the study folder the tables come from.
         sources (dict): the files the user gave, by name, for provenance.
         network_folder (Path | None): the folder the network was read from.
+        gaps (list[dict]): the series without a value at some time: ``input``, ``label``, ``accession``, ``psite``,
+            ``times_min`` and ``filled`` (else the series is left out).
     """
 
     input1: pd.DataFrame
@@ -126,6 +128,7 @@ class Prepared:
     study: dict | None = None
     sources: dict = field(default_factory=dict)
     network_folder: Path | None = None
+    gaps: list = field(default_factory=list)
 
     def write(self, folder) -> dict:
         """Write input1.csv, input3.csv and input4.csv into ``folder``; returns their paths."""
@@ -159,8 +162,21 @@ def _linear(values, times, kind, baseline):
     return values / np.where(bad, 1.0, ref)[:, None], bad
 
 
-def _data_table(source, name, decl, table):
-    """One data file in the model's form: ``(frame, times, entities, unresolved)``."""
+def fill_series(values, times):
+    """A series with its gaps filled by PCHIP in time, or None if a gap is not between two measured times.
+
+    ``values`` are linear fold changes. Measured values are returned unchanged; nothing is extrapolated.
+    """
+    values, times = np.asarray(values, dtype=float), np.asarray(times, dtype=float)
+    ok = np.isfinite(values)
+    if len(values) < 2 or not (ok[0] and ok[-1]):
+        return None
+    from scipy.interpolate import PchipInterpolator
+    return np.where(ok, values, PchipInterpolator(times[ok], values[ok])(times))
+
+
+def _data_table(source, name, decl, table, fill_gaps=False):
+    """One data file in the model's form: ``(frame, times, minutes, entities, unresolved, gaps)``."""
     raw = _read(source, name)
     ids = [c for c in _META[name] if c in raw.columns]
     for column in ("GeneID", "Psite") if name == "input1" else ("GeneID",):
@@ -179,7 +195,7 @@ def _data_table(source, name, decl, table):
     psites = raw["Psite"].fillna("").astype(str).str.strip() if name == "input1" else [""] * len(raw)
     symbols = raw["gene"] if "gene" in raw else [None] * len(raw)
     ptm_ids = raw["ptm_id"] if "ptm_id" in raw else [None] * len(raw)
-    rows, entities, unresolved, owner = [], [], [], {}
+    rows, entities, unresolved, owner, gaps = [], [], [], {}, []
     for k, (gene, psite, symbol, ptm_id) in enumerate(zip(raw["GeneID"].astype(str).str.strip(), psites, symbols, ptm_ids)):
         label = f"{gene} {psite}".strip()
         r = resolve(gene, psite, table=table, ptm_id=ptm_id)
@@ -194,6 +210,12 @@ def _data_table(source, name, decl, table):
             (gene if gene != r["accession"] else None)
         entities.append((name, label, r["id"], shown))
         rows.append((k, r["accession"], r["psite"]))
+        if fill_gaps and not np.isfinite(values[k]).all():
+            filled = fill_series(values[k], minutes)
+            if filled is not None:            # else the missing value is reported as an error, as without fill_gaps
+                gaps.append({"input": name, "label": label, "accession": r["accession"], "psite": r["psite"] or "",
+                             "times_min": [t for t, v in zip(minutes, values[k]) if not np.isfinite(v)], "filled": True})
+                values[k] = filled
     if not rows:
         first = unresolved[0] if unresolved else None
         raise ValueError(f"{name}: no row has a canonical id" + (f" (first: {first[1]!r}, {first[3]})" if first else "")
@@ -202,10 +224,11 @@ def _data_table(source, name, decl, table):
     if name == "input1":
         frame.insert(0, "Psite", [p for *_, p in rows])
     frame.insert(0, "GeneID", [a for _, a, _ in rows])
-    return frame, times, minutes, entities, unresolved
+    return frame, times, minutes, entities, unresolved, gaps
 
 
-def prepare_inputs(input1, input3, network, *, ids=None, time_unit=None, value_type=None, baseline=None) -> Prepared:
+def prepare_inputs(input1, input3, network, *, ids=None, time_unit=None, value_type=None, baseline=None,
+                   fill_gaps=False) -> Prepared:
     """Read the declared inputs and convert them to the model's form (see the module text).
 
     Args:
@@ -214,6 +237,8 @@ def prepare_inputs(input1, input3, network, *, ids=None, time_unit=None, value_t
         network (str | Path): A ``ptmweave-network/1`` folder with ``tf->gene`` edges.
         ids (str | Path | None): Output of ``ptmweave map --key``; needed when ``GeneID`` is not an accession.
         time_unit, value_type, baseline: The declarations, for both files or per file (``per_input``).
+        fill_gaps (bool): Fill gaps of input1 between two measured times (``fill_series``). input3 is never filled: its
+            values are what the model is fitted to.
 
     Raises:
         ValueError: A missing declaration, a positional or unreadable header, two rows of one id, an unusable network,
@@ -223,16 +248,16 @@ def prepare_inputs(input1, input3, network, *, ids=None, time_unit=None, value_t
         raise ValueError("a network is required: network = \"<folder>\" (ptmweave-network/1). " + INPUT4_MESSAGE)
     decl = declarations(time_unit, value_type, baseline)
     table = None if ids is None else read_ids(ids)
-    d1, t1, m1, e1, u1 = _data_table(input1, "input1", decl["input1"], table)
-    d3, t3, m3, e3, u3 = _data_table(input3, "input3", decl["input3"], table)
+    d1, t1, m1, e1, u1, gaps = _data_table(input1, "input1", decl["input1"], table, fill_gaps)
+    d3, t3, m3, e3, u3, _ = _data_table(input3, "input3", decl["input3"], table)
     given = {k: Path(v) for k, v in (("input1", input1), ("input3", input3), ("ids", ids))
              if v is not None and not isinstance(v, pd.DataFrame)}
     return assemble((d1, m1), (d3, m3), read_network(network), decl, e1 + e3, u1 + u3, times={"input1": t1, "input3": t3},
-                    sources=given, network_folder=Path(network))
+                    sources=given, network_folder=Path(network), gaps=gaps)
 
 
 def assemble(data1, data3, net, decl, entities, unresolved, *, times=None, study=None, sources=None,
-             network_folder=None) -> Prepared:
+             network_folder=None, gaps=None) -> Prepared:
     """Put the two converted data tables and the network together.
 
     Args:
@@ -241,7 +266,7 @@ def assemble(data1, data3, net, decl, entities, unresolved, *, times=None, study
         decl (dict): per input ``time_unit``, ``value_type`` and ``baseline``.
         entities, unresolved (list): rows of ``Prepared.entities`` and ``Prepared.unresolved``.
         times (dict | None): the times as declared, per input (None: a study, whose record has them per sheet).
-        study, sources, network_folder: As in `Prepared`.
+        study, sources, network_folder, gaps: As in `Prepared`.
     """
     (d1, m1), (d3, m3) = data1, data3
     # Files in different units can give one time two float values (0.1 h, 6 min): input3's is used for both.
@@ -264,7 +289,7 @@ def assemble(data1, data3, net, decl, entities, unresolved, *, times=None, study
         values[name] = {**{k: decl[name][k] for k in ("value_type", "baseline")},
                         "no_reference": [u[1] for u in unresolved if u[0] == name and u[2] == NO_REFERENCE]}
     return Prepared(d1, d3, edges, genes, entities, pd.DataFrame(unresolved, columns=UNRESOLVED_COLUMNS), record, time,
-                    values, m1, m3, study, sources or {}, network_folder)
+                    values, m1, m3, study, sources or {}, network_folder, gaps or [])
 
 
 def entity_id(accession, psite=None) -> str:

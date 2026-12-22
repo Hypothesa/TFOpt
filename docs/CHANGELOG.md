@@ -6,12 +6,31 @@ All notable changes to **TFOpt** are documented here. Release notes for users ar
 This changelog is generated from the Git history with [git-cliff](https://git-cliff.org).
 
 
+## 0.3.2 - 2026-12-22
+
+
+### Added
+
+- Fit a TF from its phosphosites alone, and fill gaps on request
+
+### Documentation
+
+- Missing data in one place, outdated pages removed; version 0.3.2
+
+### Tests
+
+- The shared study with a KinOpt that fits declared drives
+
 ## 0.3.1 - 2026-12-22
 
 
 ### Fixed
 
 - A run bundle names no folder of the user's computer
+
+### Documentation
+
+- **release:** Changelog for 0.3.1
 
 ## 0.3.0 - 2026-12-22
 

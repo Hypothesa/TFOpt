@@ -35,8 +35,7 @@ not used.
 
 - **Replicates** are averaged, after each is converted to linear fold changes.
 - **Conditions:** TFOpt fits one. If the data have several, choose with `--condition`.
-- **Gaps:** a series without a value at each time of its layer is left out and listed. A time at which no series of the
-  sheet has a value is ignored.
+- **Missing values and missing series:** see [below](#missing-data).
 - **`state` rows** (combination states of a protein) are left out and listed: they are not abundances.
 - **Protein and phospho** must be measured at the same times. The mRNA can have its own.
 - **Other modifications** than phosphorylation of S, T or Y are left out and listed. Select rows of a mixed sheet with
@@ -45,12 +44,38 @@ not used.
 `time_unit`, `value_type` and `baseline` can also stand in `config.toml` as `[study.sources.<sheet>]`. A missing declaration
 is an error, and so are two that disagree.
 
-TFOpt refuses with a clear message: a layer read from a ptmcurve bundle, a study without a network, a sheet that feeds no
-layer, and a network stored by reference whose tables are not in the folder. For the last one, the message shows the
-command that builds it.
+TFOpt refuses with a clear message: a layer read from a ptmcurve bundle (PhosKinTime reads those, TFOpt does not yet), a study
+without a network, a sheet that feeds no layer, and a network stored by reference whose tables are not in the folder. For the
+last one, the message shows the command that builds it.
 
-**Open issue: ptmcurve layers.** PhosKinTime reads them; TFOpt does not yet. It would read the rows of `observations.csv` with
-`used = true` and take fold changes at the reference time, as PhosKinTime does.
+## Missing data
+
+TFOpt uses what was measured for each TF, and says so. It never guesses a series.
+
+| Measured for the TF | Its activity is built from | `Source` in the results |
+|---|---|---|
+| Protein, with or without sites | the protein and its sites | `protein` |
+| mRNA, no protein | the mRNA in place of the protein, and its sites | `mrna` |
+| Phosphosites only | its sites alone; their β sum to 1 (since 0.3.2, before: dropped) | `site` on every row |
+| Nothing | nothing: the TF and its edges are dropped | |
+
+- **A dropped TF changes the other weights.** The α of its targets still sum to 1, over the TFs that are left. Read them as
+  shares among those TFs. `tfopt validate` lists the dropped edges.
+- **A target without mRNA**, or whose TFs are all dropped, is not fitted.
+- **PhosKinTime can keep other edges.** For a TF without phosphosites in its kinase network it uses the mRNA by default, and drops
+  the TF's edges if there is none. TFOpt fits such a TF from its protein or its sites. Compare the two lists of edges before
+  you use TFOpt's α there.
+
+**A missing value** (a gap) takes the whole series out: the TF then falls to the next row of the table. `tfopt validate` and the
+log name the series, the time and what is used instead. A time at which no series of the sheet has a value is ignored. In
+[separate files](#separate-files), a gap is an error.
+
+With `--fill-gaps` (`fill_gaps = true`) a gap in a protein or phosphosite series is filled instead, from the values before and after
+it (PCHIP in time, on linear fold changes):
+
+- only between two measured times: a missing first or last value is never filled;
+- never in the mRNA: those are the values the model is fitted to;
+- each filled value is named in the log and in `run_config.json` (`gaps`). Check them: a long gap is filled as well as a short one.
 
 ## Gene names instead of accessions
 
@@ -139,7 +164,7 @@ out of the fit and listed in `unresolved_entities.csv` with ptmweave's reason. T
 ## Network
 
 TFOpt fits the `tf->gene` edges of the network whose target is in input3. A TF without any series is dropped with its
-edges, as before.
+edges ([Missing data](#missing-data)).
 
 - **Scores are never weights.** Each source's `score_kind` is read from the network's manifest and recorded.
 - **Edge signs are recorded, not used.** `network_sign` in the results is the sign in the network. The fitted signs are

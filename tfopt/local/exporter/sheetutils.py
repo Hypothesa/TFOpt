@@ -36,7 +36,8 @@ def save_results_to_excel(
         objective_value (float): Objective value from optimization.
         reg_map (dict): Mapping of genes to regulators.
         filename (str): Path to the output Excel file.
-        tf_sources (dict, optional): TF -> series behind its TF-level beta ("protein" | "mrna" | "first_site").
+        tf_sources (dict, optional): TF -> series behind its TF-level beta ("protein" | "mrna" | "first_site"),
+            or the label of its first site for a TF that has only sites.
             When given, the Beta sheet gets a "Source" column: that value on the TF-level row, "site" on site rows.
         prediction_check (DataFrame, optional): ``tfopt.local.utils.params.prediction_check``'s table; when given,
             it is the sheet "Prediction Check" and Optimization Results gains "Targets with a negative prediction".
@@ -66,11 +67,13 @@ def save_results_to_excel(
     df_alpha = pd.DataFrame(alpha_rows, columns=["mRNA", "TF", "Value"])
 
     # --- Beta Values ---
+    from tfopt.processing.tfseries import base_row
     beta_rows = []
     for i, tf in enumerate(tf_ids):
         beta_vec = final_beta[i]
-        tf_level = [] if tf_sources is None else [tf_sources[tf]]
-        beta_rows.append([tf, "", beta_vec[0], *tf_level])  # TF-level beta (base series X_i)
+        # TF-level beta (base series X_i); the first site for a TF that has only sites
+        psite, *source = ("",) if tf_sources is None else base_row(tf_sources[tf])
+        beta_rows.append([tf, psite, beta_vec[0], *source])
         for j in range(1, len(beta_vec)):
             beta_rows.append([tf, psite_labels_arr[i][j - 1], beta_vec[j], *([] if tf_sources is None else ["site"])])
     df_beta = pd.DataFrame(beta_rows, columns=["TF", "PSite", "Value", *([] if tf_sources is None else ["Source"])])

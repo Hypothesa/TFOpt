@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 
 from tfopt.processing.ids import STATUSES, is_accession, is_numbered_isoform, parse_id
-from tfopt.processing.prepare import INCOMPLETE, NO_REFERENCE, Prepared, assemble, value_type_name
+from tfopt.processing.prepare import INCOMPLETE, NO_REFERENCE, Prepared, assemble, fill_series, value_type_name
 from tfopt.processing.ptmweave_net import read_network, sha256
 from tfopt.processing.timecols import format_time, parse_time_header, time_columns, to_minutes, unit_name
 
@@ -452,12 +452,13 @@ def _network(layout) -> dict:
     return net
 
 
-def prepare_study(path, condition=None) -> Prepared:
+def prepare_study(path, condition=None, fill_gaps=False) -> Prepared:
     """Read a study folder and convert it to the model's form (see the module text).
 
     Args:
         path (str | Path): The study folder (or its config.toml).
         condition (str | None): The condition to fit; required when the data have several.
+        fill_gaps (bool): As in ``prepare_inputs``: protein and phospho only, never the mRNA.
 
     Returns:
         Prepared: As ``prepare_inputs`` gives it, with the study's record in ``study`` and its files in ``sources``.
@@ -495,7 +496,7 @@ def prepare_study(path, condition=None) -> Prepared:
             and np.allclose(grids["protein"], grids["phospho"], rtol=1e-9, atol=1e-12)):
         raise StudyError(f"protein is measured at {grids['protein']} min and phospho at {grids['phospho']} min; TFOpt needs "
                          "both at the same times")
-    tables, ents = {}, []
+    tables, ents, gaps = {}, [], []
     for name, layers in (("input1", ms), ("input3", ["mrna"])):
         grid = next((grids[k] for k in layers if grids[k]), [])
         rows = []
@@ -504,9 +505,15 @@ def prepare_study(path, condition=None) -> Prepared:
             for i, r in series.items():
                 v = r["values"][measured]
                 if not np.isfinite(v).all():
-                    gaps = ", ".join(format_time(t) for t, x in zip(grid, v) if not np.isfinite(x))
-                    left.append((name, r["label"], INCOMPLETE, f"no value at {gaps} min"))
-                    continue
+                    missing = [t for t, x in zip(grid, v) if not np.isfinite(x)]
+                    filled = fill_series(v, grid) if fill_gaps and name == "input1" else None
+                    gaps.append({"input": name, "label": r["label"], "accession": r["accession"],
+                                 "psite": r["psite"] or "", "times_min": missing, "filled": filled is not None})
+                    if filled is None:
+                        left.append((name, r["label"], INCOMPLETE,
+                                     f"no value at {', '.join(map(format_time, missing))} min"))
+                        continue
+                    v = filled
                 record[layer]["series"] += 1
                 ents.append((name, r["label"], i, r["gene"] or None))
                 rows.append({"GeneID": r["accession"], **({"Psite": r["psite"]} if name == "input1" else {}),
@@ -531,4 +538,4 @@ def prepare_study(path, condition=None) -> Prepared:
              "network_storage": str(layout["study"].get("network_storage", "copy")),
              "files_sha256": {p.relative_to(layout["root"]).as_posix(): sha256(p) for p in files.values()}}
     return assemble(tables["input1"], tables["input3"], _network(layout), decl, ents, left, study=study,
-                    sources={k: files[k] for k in ("data", "ids") if k in files}, network_folder=layout["network"])
+                    sources={k: files[k] for k in ("data", "ids") if k in files}, network_folder=layout["network"], gaps=gaps)

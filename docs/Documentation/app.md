@@ -36,7 +36,7 @@ Under **Use separate files instead** you can give the files one by one:
 | File | Content |
 |---|---|
 | input1 (CSV) | TF protein rows (empty `Psite`) and phosphosites (`S_`, `T_`, `Y_`); time columns named by their time |
-| input3 (CSV) | mRNA: the targets, and the mRNA of a TF without a protein row |
+| input3 (CSV) | mRNA: the targets, and the stand-in for a TF without a protein row |
 | network (zip) | A ptmweave network folder, zipped; its `tf->gene` edges are fitted |
 | ids (CSV, optional) | Output of `ptmweave map --key key`, when `GeneID` holds names |
 
@@ -51,7 +51,7 @@ declarations; its paths are ignored.
 The checks of `tfopt validate`: required columns, time columns and declarations, ids, the network, numeric and finite values,
 duplicated input1 rows, input1 `Psite` labels, duplicated input3 rows, unresolved entities, TFs without any
 series (excluded with their edges), targets a run would drop, and the coverage: targets to fit, TFs by the source of
-their base series (protein row, mRNA or first site) and the edges used. The edges and targets a run would drop are
+their base series (protein row, mRNA, first site or sites only) and the edges used. The edges and targets a run would drop are
 listed. An error must be fixed (in the files or the declarations) before the run can be configured.
 
 ## 3. Configuration
@@ -88,7 +88,7 @@ folder with `tfopt.api.read_results`. The tables:
 | Constraint checks | \|Σα − 1\| and α in `[0, 1]` per target; \|Σβ − 1\| and β in `[lower_bound, upper_bound]` per TF; passed if at most `feasibility_tol` | workbook (Alpha Values, Beta Values) |
 | α (TF → target) | one row per TF → target edge | workbook, Alpha Values |
 | β (TF and sites) | the TF-level β and the β of each site, with the `Source` column (protein, mRNA or site) | workbook, Beta Values |
-| TF sources | number of TFs whose base series is the protein row, the mRNA or the first site | `run_config.json` |
+| TF sources | number of TFs whose base series is the protein row, the mRNA or the first site, and those fitted from their sites only | `run_config.json` |
 | KKT | stationarity, primal and dual feasibility, complementary slackness | workbook, KKT Diagnostics |
 | KKT multipliers | equality and active-bound multipliers | workbook, KKT Multipliers |
 | Negative predictions | per target, the smallest summed prediction before the transform and its negative time points | workbook, Prediction Check |

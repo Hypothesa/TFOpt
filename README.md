@@ -28,8 +28,8 @@ combine into its activity (β):
 $$\hat R_j(t)=\max\Big(0,\sum_{i}\alpha_{ji}\big[\beta_{i0}X_i(t)+\sum_s\beta_{is}S_{is}(t)\big]\Big),\qquad
 \sum_i\alpha_{ji}=1,\ \alpha_{ji}\in[0,1],\qquad \beta_{i0}+\sum_s\beta_{is}=1$$
 
-$X_i$ is the TF's input1 protein row, else its input3 mRNA; $S_{is}$ are its own input1 phosphosites. β may be
-negative within its bounds; padded regulator slots are fixed to zero. The default objective is `loss_type` 5 (MSE plus
+$X_i$ is the TF's protein series, else its mRNA; $S_{is}$ are its own phosphosites. A TF with phosphosites only is fitted
+from those alone. β may be negative within its bounds. The default objective is `loss_type` 5 (MSE plus
 an elastic-net penalty on β, scaled to the data) and the default solver is SciPy SLSQP with the constraints and bounds as exact
 constraints and analytic JAX gradients (`scipy-slsqp`), run from 64 seeded starts with jitter 0.10, with feasibility
 and KKT diagnostics. TFOpt shares KinOpt's architecture and developer workflow; its signals, parameters and diagnostics
@@ -59,24 +59,9 @@ The input is one folder, the study folder of PhosKinTime:
 - `network/`: a [ptmweave](https://github.com/bibymaths/ptmweave) network; its `tf->gene` edges are fitted.
 - `tfopt.toml` (optional): settings, in a `[tfopt]` table.
 
-See [Inputs](https://bibymaths.github.io/TFOpt/Documentation/inputs.html).
-
-### Separate files
-
-Instead of a folder, a run can read one `config.toml` that names separate files: the one given with `--config`, else `TFOPT_CONFIG`, else the clone's. Paths resolve
-relative to that file. The shipped `config.toml` points at user-supplied inputs in `data/`; it never substitutes the
-tutorial data.
-
-- `input1`: TF protein and phosphosite series: `GeneID`, `Psite`, then one column per MS time point. The empty-Psite
-  row is the TF's protein series and `S_`/`T_`/`Y_` rows are its phosphosites. A TF without a protein row falls back
-  to its input3 mRNA (logged); a TF with neither is excluded with its edges (logged).
-- `input3`: mRNA series: `GeneID`, then one column per RNA time point; these are the fit times.
-- `network`: a [ptmweave](https://github.com/bibymaths/ptmweave) network folder; its `tf->gene` edges are fitted. A former
-  `input4.csv` is converted once with `tfopt convert-input4`.
-
-Time columns are named by their time (`0`, `0.5`, `4`), and `time_unit` and `value_type` must be declared: TFOpt assumes
-neither. `GeneID` holds UniProt accessions, or names that `ids` (from `ptmweave map --key`) maps to them. input1 series are
-taken at the RNA times by actual time. See [Inputs](https://bibymaths.github.io/TFOpt/Documentation/inputs.html).
+A TF needs only one of protein, phosphosite or mRNA data; a TF without any is dropped and listed. A missing value leaves its series
+out, or is filled with `--fill-gaps`. See [Inputs](https://bibymaths.github.io/TFOpt/Documentation/inputs.html), also for the
+separate CSV files that can be used instead of a folder.
 
 Results go to the results folder: the workbook `tfopt_results.xlsx` (Alpha Values, Beta Values with `Source`,
 Residuals, Observed, Estimated, Optimization Results, KKT Diagnostics, KKT Multipliers, Prediction Check, Entities, Metadata), `multistart_summary.csv`,
@@ -91,7 +76,8 @@ Residuals, Observed, Estimated, Optimization Results, KKT Diagnostics, KKT Multi
 | `loss_type` | 5 (elastic net) |
 | β bounds | −4, 4 |
 | `tf_protein_source`, `ms_alignment` | `protein_then_mrna`, `by_time` |
-| `network`, `time_unit`, `value_type` | required, no default |
+| `fill_gaps` | `false` |
+| `time_unit`, `value_type` | no default: declared with the data |
 
 See the [Configuration Reference](https://bibymaths.github.io/TFOpt/Documentation/configuration.html).
 
@@ -131,8 +117,7 @@ migration record.
 
 Cite TFOpt with [CITATION.cff](CITATION.cff) or its Zenodo DOI
 [doi:10.5281/zenodo.24690567](https://doi.org/10.5281/zenodo.24690567) (all versions; resolves to the latest).
-Each release is archived on Zenodo with its own DOI; 0.3.0 is
-[doi:10.5281/zenodo.25543058](https://doi.org/10.5281/zenodo.25543058).
+Each release also has its own DOI, listed there.
 
 ## License
 

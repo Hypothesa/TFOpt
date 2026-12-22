@@ -6,6 +6,13 @@ All notable changes to **TFOpt** are documented here. Release notes for users ar
 This changelog is generated from the Git history with [git-cliff](https://git-cliff.org).
 
 
+## 0.3.1 - 2026-12-22
+
+
+### Fixed
+
+- A run bundle names no folder of the user's computer
+
 ## 0.3.0 - 2026-12-22
 
 
@@ -24,6 +31,7 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 
 - TFOpt's Zenodo DOI in CITATION.cff, the README and the docs
 - Release notes and metadata for 0.3.0; stale statements in the docs
+- Docs(release): changelog for 0.3.0
 
 ### Tests
 

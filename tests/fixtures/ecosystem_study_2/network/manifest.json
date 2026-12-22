@@ -1,0 +1,49 @@
+{
+ "format": "ptmweave-network/1",
+ "ptmweave_version": "0.3.0",
+ "created": "2026-01-01T00:00:00+00:00",
+ "input": {
+  "file": "entities.csv",
+  "sha256": "10ccc06e7a9ef7214879c9f51a8fb3549f6645e6a9177feb009b9e2c764e10ed",
+  "rows": 12
+ },
+ "sources": {
+  "omnipath": {
+   "title": "OmniPath (invented example rows)",
+   "status": "on",
+   "version": "example-2",
+   "licence": "CC BY 4.0",
+   "licence_url": "https://omnipathdb.org/info",
+   "non_commercial": false,
+   "redistribution": "per-resource",
+   "files": [],
+   "citation": "invented example data; cite nothing",
+   "score_kind": "count",
+   "score_range": [
+    0,
+    null
+   ]
+  }
+ },
+ "filters": {
+  "sources": [
+   "omnipath"
+  ],
+  "expand": null
+ },
+ "unmapped": [],
+ "licences": {
+  "licences": [
+   "CC BY 4.0"
+  ],
+  "non_commercial": false,
+  "no_redistribution": false,
+  "notes": [
+   "Invented example network."
+  ]
+ },
+ "counts": {
+  "nodes": 19,
+  "edges": 23
+ }
+}

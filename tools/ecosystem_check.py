@@ -1,10 +1,12 @@
-"""The end-to-end check of KinOpt, TFOpt and PhosKinTime on one invented study (``tests/fixtures/ecosystem_study``).
+"""The end-to-end check of KinOpt, TFOpt and PhosKinTime on an invented study (``tests/fixtures/ecosystem_study``).
 
 1. ``kinopt run STUDY`` and ``tfopt run STUDY``, as a user types them.
 2. ``phoskintime study check`` and ``study run`` with both bundles named in ``[study]``.
 3. Refusals: the study with a KinOpt or a TFOpt bundle that was fitted on a tampered copy of its network, and with a good
    bundle whose enclosed edge table was altered afterwards (``study run`` only).
 4. Numbers: the series each tool read, and the weights PhosKinTime reads from the two bundles.
+5. ``--study ecosystem_study_2`` (shared sites, kinases without data, a repressor): which kinase edges each tool kept, what
+   the reports say about the differences, and the weights PhosKinTime's model used, edge by edge.
 
 Each tool is given as its Python command, so that three environments can be used; nothing is imported from the others:
 
@@ -27,7 +29,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-STUDY = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "ecosystem_study"
+FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures"
+STUDY = FIXTURES / "ecosystem_study"
 TOOLS = ("kinopt", "tfopt")
 failed = []
 
@@ -111,12 +114,74 @@ def largest(a, b):
     return max(abs(a[k][t] - b[k][t]) for k in a for t in a[k])
 
 
+def differences(kinopt, tfopt, results):
+    """The checks of ``ecosystem_study_2``: ``make_ecosystem_study_2.py`` lists its kinases and sites."""
+    nodes = pd.read_parquet(STUDY / "network" / "nodes.parquet").dropna(subset=["gene"])
+    gene = dict(zip(nodes["uniprot"], nodes["gene"]))
+    edges = pd.read_parquet(STUDY / "network" / "edges.parquet")
+    kin = edges[(edges["edge_type"] == "enzyme->site") & (edges["sign"] > 0)]
+
+    def site(i):
+        protein, residue, position = str(i).replace("_", "-").split("-")[:3]
+        return f"{gene[protein]} {residue}{position}"
+    network = {(site(t), gene[s]) for s, t in zip(kin["source_id"], kin["target_id"])}
+    record = json.loads(member(kinopt, "manifest.json"))["kinase_data"]
+    w = pd.read_parquet(BytesIO(member(kinopt, "tables/edge_weights.parquet")))
+    alpha = {(site(t), gene[s]): float(a) for s, t, a in zip(w["kinase_id"], w["site_id"], w["alpha"])}
+    dropped = {(site(e["target_id"]), gene[e["source_id"]]) for e in record["dropped_edges"]}
+    lost = {"KIN4": {("SUBA S30", "KIN4"), ("SUBB S15", "KIN4")}, "KIN5": {("SUBA Y40", "KIN5"), ("SUBB T25", "KIN5")}}
+    report("kinopt drops the edges of KIN4 and KIN5 only, and its bundle lists them",
+           dropped == lost["KIN4"] | lost["KIN5"] and set(alpha) == network - dropped, f"{len(alpha)} of {len(network)} edges fitted")
+    flagged = {site(t) for t, c in zip(w["site_id"], w["conditional"]) if c}
+    report("kinopt flags the sites that lost one of their kinases", flagged == {"SUBA S30", "SUBA Y40"}, ", ".join(sorted(flagged)))
+
+    meta = json.loads((results / "metadata.json").read_text()).get("inputs_report") or {}
+    data = meta.get("kinases_without_data") or {}
+    used = pd.read_csv(results / "network_W_global.csv")
+    used = {(site(s), gene[k]): float(v) for s, k, v in zip(used["Site"], used["Kinase"], used["Weight"])}
+    listed = {(site(f"{p}_{q}"), gene[k]) for p, q, k in data.get("dropped_edges") or ()}
+    report("phoskintime drops the edges of KIN4 only, and lists them", listed == lost["KIN4"] and set(used) == network - listed,
+           f"{len(used)} of {len(network)} edges used")
+    report("phoskintime keeps KIN3, driven by its phosphosites", [gene[k] for k in data.get("sites_driven") or ()] == ["KIN3"])
+    report("the site without any kinase is listed", [site(f"{p}_{q}") for p, q in data.get("sites_without_any_kinase") or ()] == ["SUBB S15"])
+    compared = meta.get("kinopt_kinase_fallback") or {}
+    report("the two edge sets differ by the declared-drive kinase only, which is exempt", compared.get("status") == "match"
+           and [gene[k] for k in compared.get("declared_drive") or ()] == ["KIN5"] and set(used) - set(alpha) == lost["KIN5"]
+           and not any(compared.get(k) for k in ("only_kinopt", "only_phoskintime", "expected")), f"status {compared.get('status')}")
+    declared = meta.get("declared_drive_sites") or {}
+    shared, alone = ([site("_".join(x)) for x in declared.get(k) or ()] for k in ("sites", "not_fitted"))
+    report("the sites of the declared-drive kinase are listed", shared == ["SUBA Y40"] and alone == ["SUBB T25"],
+           f"with other kinases {shared}, not fitted by kinopt {alone}")
+    drive = {s for s, _ in lost["KIN5"]}
+    same = {e: alpha[e] for e in used if e[0] not in drive}
+    report("phoskintime uses kinopt's alpha on every other site", all(abs(used[e] - a) < 1e-12 for e, a in same.items()), f"{len(same)} edges")
+    report("the edges on the declared-drive kinase's sites take the default weight 1", all(used[e] == 1 for e in used if e[0] in drive)
+           and any(a != 1 for e, a in alpha.items() if e[0] in drive), "kinopt: " + ", ".join(
+               f"{e[1]} {a:.3f}" for e, a in alpha.items() if e[0] in drive))
+
+    t = pd.read_parquet(BytesIO(member(tfopt, "tables/edge_weights.parquet")))
+    level = pd.read_parquet(BytesIO(member(tfopt, "tables/regulator_weights.parquet")))
+    level = level[level["component"].isna()]
+    beta = dict(zip(level.iloc[:, 0], level["beta"]))
+    sign = {(s, d): x for s, d, x, k in zip(edges["source_id"], edges["target_id"], edges["sign"], edges["edge_type"]) if k == "tf->gene"}
+    want = {(d, s): sign[s, d] * a * abs(beta[s]) for s, d, a in zip(t["source_id"], t["target_id"], t["alpha"])}
+    m = pd.read_csv(results / "network_tf_mat.csv")
+    got = {(d, s): float(v) for d, s, v in zip(m["Target"], m["Source_TF"], m["Weight"])}
+    report("phoskintime's TF weights are network sign x tfopt's alpha x |beta|", got.keys() == want.keys()
+           and all(abs(got[k] - want[k]) < 1e-12 for k in want), f"{len(want)} edges")
+    report("the repressor's weights are negative, the activators' positive", all((v < 0) == (gene[s] == "TFB") for (_, s), v in got.items()))
+
+
 def main():
+    global STUDY
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--work", type=Path, required=True, help="a new folder for the copies and logs")
     for tool in (*TOOLS, "phoskintime"):
         p.add_argument(f"--{tool}", required=True, help=f"the Python command of {tool}'s environment")
+    p.add_argument("--study", default="ecosystem_study", choices=("ecosystem_study", "ecosystem_study_2"),
+                   help="which shared study (default: %(default)s)")
     args = p.parse_args()
+    STUDY = FIXTURES / args.study
     work = args.work.resolve()
     work.mkdir(parents=True)
     commands, pk = {t: getattr(args, t) for t in TOOLS}, args.phoskintime
@@ -198,6 +263,8 @@ def main():
         record = json.loads((main_study / "results" / "study" / "study.json").read_text()).get("tool_networks") or {}
         report("the run records that both networks match", all((record.get(t) or {}).get("status") == "match" for t in TOOLS),
                json.dumps({t: (record.get(t) or {}).get("status") for t in TOOLS}))
+    if args.study == "ecosystem_study_2" and (main_study / "results" / "metadata.json").is_file():
+        differences(good["kinopt"], good["tfopt"], main_study / "results")
     print(f"{len(failed)} failed; logs in {work}")
     return 1 if failed else 0
 

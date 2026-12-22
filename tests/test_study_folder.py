@@ -363,6 +363,21 @@ def test_the_study_shared_with_kinopt_and_phoskintime(tmp_path):
     assert m["network_provenance"]["edges_file"] == "edges.parquet" and m["values"]["input1"]["value_type"] == "mixed"
 
 
+def test_the_second_shared_study_gives_the_weights_it_was_made_with(tmp_path):
+    """``ecosystem_study_2``: TFs that share their targets, one a repressor. The curves follow from known weights."""
+    from pathlib import Path
+    folder = shutil.copytree(Path(__file__).parent / "fixtures" / "ecosystem_study_2", tmp_path / "study")
+    result = api.run(api.load_study(folder), quiet=True)
+    assert result.accepted
+    book = api.read_results(result.results_dir).sheets
+    alpha = {(r.target_gene, r.tf_gene): r.Value for r in book["Alpha Values"].itertuples()}
+    want = {"SUBA": {"TFA": 0.6, "TFB": 0.4}, "SUBB": {"TFA": 0.3, "TFB": 0.3, "TFC": 0.4}, "GEN1": {"TFB": 0.7, "TFC": 0.3}}
+    assert alpha == pytest.approx({(g, tf): a for g, v in want.items() for tf, a in v.items()}, abs=0.01)
+    beta = {(r.tf_gene, r.PSite if isinstance(r.PSite, str) else ""): r.Value for r in book["Beta Values"].itertuples()}
+    assert beta == pytest.approx({("TFA", ""): 0.5, ("TFA", "S_5"): 0.5, ("TFB", ""): -0.8, ("TFB", "S_8"): 1.8,
+                                  ("TFC", ""): 1.0}, abs=0.02)
+
+
 def test_a_study_without_a_network_or_outside_paths_is_refused(study, tmp_path):
     config = study / "config.toml"
     config.write_text('[study]\nnetwork = "none"\n')

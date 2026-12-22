@@ -1,0 +1,72 @@
+# Log-normal networkmodel prior (PRIOR-B; owner decisions DECISIONS_M2 item 1). Default since Phase MX.
+# Schema and semantics: phoskintime/networkmodel/priors.py.
+#
+# Rates and scales: ln θ ~ N(ln c, s²) with c = the geometric middle of the parameter's design box and
+# s = (ln max − ln min)/4 (the design bounds at ±2 sd). c_k: centred on the KinOpt β when β > 0; when β ≤ 0 or
+# missing, on the design middle (source "KinOpt β ≤ 0: not usable as centre"). tf_scale: flat.
+# Strength: ONE pseudo-observation per parameter, summed over parameters. A pseudo-observation weighs what one data
+# point weighs in the objective: kappa_1 = mean over modalities of lambda_m · noise_var_m / N_m, with N_m the run's
+# number of observations per modality, lambda_m its objective weight and noise_var_m a residual-variance scale
+# (owner DECISIONS_S2 item 2): "design_delta" = delta² on the fold-change scale, delta the design-bound relative noise
+# (0.1 unless replicate-derived); alternative: a table {protein, mrna, phospho}.
+
+[global]
+mode = "penalty"
+aggregation = "sum"
+strength = "pseudo_observation"
+pseudo_observations = 1.0
+noise_var = "design_delta"
+source = "PRIOR-B (DECISIONS_M2 1): 1 pseudo-observation per parameter; noise_var = delta² with delta the design-bound relative noise (DECISIONS_S2 2)"
+
+[initialization]
+family = "log_uniform"
+within = "bounds"
+source = "networkmodel multistart: log-uniform starts inside the bounds (owner decision 0e8b81e); n_starts from the config"
+
+[group.A_i]
+family = "lognormal"
+center = "design_geomean"
+width = "design_range/4"
+source = "design bounds (N22; coupled A_i box): geometric middle, sd_log = range/4"
+
+[group.B_i]
+family = "lognormal"
+center = "design_geomean"
+width = "design_range/4"
+source = "design bounds (N22): geometric middle, sd_log = range/4"
+
+[group.C_i]
+family = "lognormal"
+center = "design_geomean"
+width = "design_range/4"
+source = "design bounds (N22; coupled C_i box): geometric middle, sd_log = range/4"
+
+[group.D_i]
+family = "lognormal"
+center = "design_geomean"
+width = "design_range/4"
+source = "design bounds (N22): geometric middle, sd_log = range/4"
+
+[group.Dp_i]
+family = "lognormal"
+center = "design_geomean"
+width = "design_range/4"
+source = "design bounds (N22): geometric middle, sd_log = range/4"
+
+[group.E_i]
+family = "lognormal"
+center = "design_geomean"
+width = "design_range/4"
+source = "design bounds (N22): geometric middle, sd_log = range/4"
+
+[group.c_k]
+family = "lognormal"
+center = "kinopt_beta"
+center_fallback = "design_geomean"
+width = "design_range/4_within_bounds"
+pooling = "none"
+source = "KinOpt β per kinase (kinopt_results.xlsx); sd_log = design range/4, narrowed to keep 95% of the mass inside the bounds (V73, owner decision 2026-12-22)"
+
+[group.tf_scale]
+family = "flat"
+source = "flat unless justified (DECISIONS_M2 1)"

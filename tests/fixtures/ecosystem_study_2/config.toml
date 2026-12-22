@@ -1,0 +1,97 @@
+# Written by `phoskintime study init` (comments removed), with one start and no profiles
+[study]
+name = "ecosystem_study_2"
+mechanism = "mechanism.toml"
+data = "data.xlsx"
+network = "network"
+[paths]
+data_dir = ""
+[networkmodel]
+missing_alpha_policy = "row_mean"
+kinopt_alpha_source = "workbook"
+kinopt_run_dir = ""
+kinopt_ensemble_tol = 0.01
+kinopt_ensemble_member = -1
+tf_sign_source = "beta"
+tf_sign_policy_missing = "activating"
+ck_prior_centre = "kinopt_beta"
+cores = 1
+seed = 42
+fit_engine = "sbmlsim"
+fit_tolerance = 1e-12
+observation_model = "linear_fc_mse"
+noise_sigma = "estimated"
+noise_delta_protein = 0.1
+noise_delta_mrna = 0.1
+noise_delta_phospho = 0.1
+observable_reference = "baseline_time"
+lambda_prior   = 0.1
+prior_file = "priors_lognormal.toml"
+lambda_protein = 1.0
+lambda_rna     = 1.0
+lambda_phospho = 1.0
+normalize_fc_steady = false
+initial_condition_policy = "per_layer"
+scaling_method = "fc_start"
+drive_extrapolation = "hold"
+drive_baseline_tau = 60.0
+sensitivity_analysis = false
+sensitivity_perturbation = 0.05
+sensitivity_trajectories = 100
+sensitivity_levels = 40
+sensitivity_metric = "l2_norm"
+n_starts = 1
+profile_likelihood = false
+profile_indices = ""
+profile_walk = "restarts"
+profile_restarts = 8
+n_eff_rule = "rows"
+sigma_prior_sd = 1.0
+[networkmodel.posterior]
+method = "none"
+laplace_draws = 1000
+[networkmodel.posterior.mcmc]
+proteins = ["EGFR"]
+scope = "protein"
+walkers_per_dim = 4
+chains = 2
+processes = 1
+start_scale = 0.1
+light_mode = true
+moves = "differential"
+min_steps = 1000
+max_steps = 20000
+convergence_act = 50
+convergence_act_change = 0.01
+convergence_split_r = 0.01
+burn_in = 0.5
+thin = 1
+checkpoint_every = 100
+seed = 0
+max_hours = 24.0
+[networkmodel.hyperedge_preprocessing]
+enable_hyperedge_preprocessing = false
+hyperedge_discovery_threshold = 0.0
+hyperedge_pruning_threshold = 0.0
+motif_detection = true
+sparse_tensor_export = true
+identifiability_preprocessing = true
+max_triplets = 0
+[networkmodel.models]
+default_model = "distributive"
+[networkmodel.solver]
+absolute_tolerance = 1e-8
+relative_tolerance = 1e-8
+max_timesteps = 200000
+[analysis.ensemble]
+proteins = ["EGFR"]
+source = "mcmc"
+horizon_h = 72.0
+n_points = 10000
+spacing = "log"
+n_draws = 500
+quantiles = [0.025, 0.5, 0.975]
+sites = "all"
+outputs = ["bands", "phase", "flux", "smoothing", "equations"]
+chunk_points = 10000
+seed = 0

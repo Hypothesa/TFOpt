@@ -102,3 +102,8 @@ upstream maintenance deprecation warning, and the retained plotting methods emit
 files. `tools/ecosystem_check.py` runs KinOpt, TFOpt and PhosKinTime on it, each in its own environment. It checks that they
 read the same numbers, and that PhosKinTime accepts both bundles and refuses those of another network. It is not part of the
 test suite, because it needs all three installations.
+
+`tests/fixtures/ecosystem_study_2/` is the second one, run with `--study ecosystem_study_2`. It has sites and genes with several
+regulators, a repressor, and kinases without data, so that the tools can differ. `tests/fixtures/make_ecosystem_study_2.py` lists
+the weights behind its curves and what each tool should do. The script then also compares the kinase edges each tool kept with
+what the reports say, and the weights in PhosKinTime's model with those in the two bundles.

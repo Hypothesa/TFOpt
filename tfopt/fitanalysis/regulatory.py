@@ -134,7 +134,7 @@ def analyze(workbook, input1=None, input3=None, *, lower_bound=-4., upper_bound=
         site_terms = [term for term, site in zip(terms, group['PSite']) if site != '']
         effect_rows.append({'TF': tf, 'complete': complete, 'n_phosphosites': int((group['PSite'] != '').sum()),
                             'n_missing_signals': sum(r['required_missing'] for r in term_rows),
-                            'protein_signed_auc': auc(protein_terms[0], times),
+                            'protein_signed_auc': auc(protein_terms[0], times) if protein_terms else np.nan,
                             'phosphosite_signed_auc': auc(np.sum(site_terms, axis=0), times) if site_terms else 0.,
                             'effective_signed_auc': auc(values, times) if complete else np.nan,
                             'effective_absolute_auc': auc(np.abs(values), times) if complete else np.nan,

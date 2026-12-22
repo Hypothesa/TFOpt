@@ -38,6 +38,8 @@ def _add_study(p):
     p.add_argument('study', nargs='?', type=Path, default=None,
                    help='study folder: data.xlsx (sheets mrna, protein, phospho, meta) and network/')
     p.add_argument('--condition', default=None, help='condition of the study to fit (needed if it has several)')
+    p.add_argument('--fill-gaps', action='store_true',
+                   help='fill a missing protein or phosphosite value between two measured times by interpolation')
 
 
 def _config(args, given):
@@ -45,6 +47,8 @@ def _config(args, given):
     from tfopt import api
     if args.condition is not None:
         given['condition'] = args.condition
+    if args.fill_gaps:
+        given['fill_gaps'] = True
     if args.study is not None and args.config is None:
         return api.load_study(args.study, **given)
     if args.study is not None:

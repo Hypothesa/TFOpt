@@ -140,7 +140,8 @@ def load_workbook(source, time_points=None):
     if not alpha.empty and not np.allclose(alpha.groupby('mRNA')['Value'].sum(), 1., atol=1e-6, rtol=0):
         raise ValueError('Alpha Values must sum to one per target')
     for tf, group in beta.groupby('TF', sort=False):
-        if (group['PSite'] == '').sum() != 1:
+        # A TF fitted from its sites alone has no TF-level row (issue #24); only a Source column can say so.
+        if (group['PSite'] == '').sum() != 1 and not ('Source' in group and (group['Source'] == 'site').all()):
             raise ValueError(f'{tf}: exactly one blank PSite protein beta is required')
         if not np.isclose(group['Value'].sum(), 1., atol=1e-6, rtol=0):
             raise ValueError(f'{tf}: beta coefficients must sum to one')

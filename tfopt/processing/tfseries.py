@@ -4,8 +4,14 @@ Approved model (DECISIONS_T6 1). Only the regulator base series X_i is selected 
 
     X_i(t) = P_i(t)  if TF i has an input1 protein row (empty Psite)    source "protein"
            = R_i(t)  otherwise, if TF i has input3 mRNA                 source "mrna" (logged)
-           (no series -> the TF and its edges are excluded, logged)
     A_i(t) = beta_i0 * X_i(t) + sum_s beta_is * S_is(t)                 (S_is: the TF's own input1 sites)
+
+A TF with neither, but with sites, is fitted from its sites alone (issue #24):
+
+    A_i(t) = sum_s beta_is * S_is(t),  sum_s beta_is = 1                source: the label of its first site (logged)
+
+Its first site takes the place of X_i in the arrays, so there is no beta_i0; ``base_row`` gives the label of that beta.
+A TF without any series is excluded with its edges (logged).
 
 A TF acts as a protein, so its activity is built from its protein and its own sites, as KinOpt builds a kinase's
 activity; the TF's own mRNA is a fallback proxy only.
@@ -35,6 +41,42 @@ log = logging.getLogger('tfopt.series')
 SOURCES = ('protein_then_mrna', 'mrna', 'legacy_first_site')
 ALIGNMENTS = ('by_time', 'legacy_position')
 SITE_PREFIXES = ('S_', 'T_', 'Y_')
+TF_LEVEL = ('protein', 'mrna', 'first_site')   # sources of a TF-level series; any other source is a site label
+
+
+def base_row(source):
+    """PSite label and Source of a TF's first beta: the TF level, or the first site of a TF that has only sites."""
+    return ('', source) if source in TF_LEVEL else (source, 'site')
+
+
+def source_counts(sources):
+    """Number of TFs per kind of base series; ``site`` counts the TFs fitted from their sites alone."""
+    kinds = [s if s in TF_LEVEL else 'site' for s in sources]
+    return {kind: kinds.count(kind) for kind in (*TF_LEVEL, 'site')}
+
+
+def gap_notes(prepared, sources, tf_protein_source='protein_then_mrna'):
+    """What an incomplete series means for each TF that has edges, in words (``prepared.gaps``; issue #24)."""
+    edges = prepared.input4
+    tfs = set(edges.loc[edges['Target'].isin(set(prepared.input3['GeneID'])), 'Source'])
+    notes = []
+    for g in prepared.gaps:
+        tf, source = g['accession'], sources.get(g['accession'])
+        at = f"no value at {', '.join(f'{t:g}' for t in g['times_min'])} min"
+        tf_level = not g['psite']
+        if tf not in tfs or (tf_level and (source == 'protein' if g['input'] == 'input3' else
+                                           tf_protein_source != 'protein_then_mrna') and not g['filled']):
+            continue                          # no TF of the fit, or a series the fit would not have used
+        what = f"{g['input']} {g['label']}"
+        if g['filled']:
+            notes.append(f'{what}: {at}; filled by interpolation')
+        elif not tf_level:
+            notes.append(f'{what}: {at}; the site is left out')
+        else:
+            used = ('the TF has no other series and is dropped with its edges' if source is None else
+                    'its mRNA is used instead' if source == 'mrna' else 'its phosphosites alone are used')
+            notes.append(f'{what}: {at}; {used}')
+    return notes
 
 
 def _grid(points, name):
@@ -85,7 +127,7 @@ class TFSeries:
     protein: dict                 # tf -> X_i at the RNA times
     sites: dict                   # tf -> list of S_is at the RNA times
     labels: dict                  # tf -> list of site labels, aligned with ``sites``
-    sources: dict                 # tf -> "protein" | "mrna" | "first_site"
+    sources: dict                 # tf -> "protein" | "mrna" | "first_site" | label of its first site (sites only)
     excluded: dict = field(default_factory=dict)   # tf -> reason
     pairing: list = field(default_factory=list)
 
@@ -163,8 +205,10 @@ def build_tf_series(input1, input3, *, source='protein_then_mrna', ms_time_point
             x, kind = first_site[tf][1], 'first_site'
         elif tf in mrna:
             x, kind = mrna[tf], 'mrna'
+        elif source == 'protein_then_mrna' and own:
+            (kind, x), own = own[0], own[1:]
         else:
-            reason = 'no input1 protein row and no input3 mRNA' if source != 'mrna' else 'no input3 mRNA'
+            reason = 'no input1 row and no input3 mRNA' if source != 'mrna' else 'no input3 mRNA'
             if source == 'legacy_first_site':
                 reason = 'no input1 S_/T_/Y_ row and no input3 mRNA'
             excluded[tf] = reason     # logged by the caller for TFs that have edges
@@ -183,10 +227,12 @@ def log_tf_sources(series, reg_map, logger=log):
     for tf in used:
         if series.sources.get(tf) == 'mrna':
             logger.info('TF %s: base series X is its input3 mRNA (fallback; no input1 protein row used)', tf)
+        elif tf in series.sources and series.sources[tf] not in TF_LEVEL:
+            logger.info('TF %s: no protein row and no mRNA; fitted from its phosphosites alone', tf)
     dropped = [(tf, gene) for gene, tfs in reg_map.items() for tf in tfs if tf not in series.sources]
     for tf, gene in dropped:
         reason = series.excluded.get(tf, 'no input1 or input3 series')
         logger.warning('Edge %s -> %s excluded: TF %s has %s', tf, gene, tf, reason)
-    counts = {kind: sum(series.sources.get(tf) == kind for tf in used) for kind in ('protein', 'mrna', 'first_site')}
+    counts = source_counts(series.sources[tf] for tf in used if tf in series.sources)
     logger.info('TF base series: %s; %d edges excluded', counts, len(dropped))
     return dropped

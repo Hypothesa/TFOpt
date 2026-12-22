@@ -9,7 +9,8 @@ def load_and_filter_data(*, input1=None, input3=None, input4=None, source=None, 
 
     Keyword arguments override the configured inputs and series settings (processing/tfseries.py). TFs without a
     base series are dropped with their edges, and every mRNA fallback and dropped edge is logged (T6).
-    With ``with_sources`` a tenth element is returned: TF -> "protein" | "mrna" | "first_site".
+    With ``with_sources`` a tenth element is returned: TF -> "protein" | "mrna" | "first_site", or the
+    label of its first site for a TF that has only sites (that site is then its series in ``tf_protein``).
 
     Returns:
         - gene_ids (list): List of gene IDs.

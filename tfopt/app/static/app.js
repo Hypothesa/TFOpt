@@ -17,7 +17,7 @@ const LABELS = {
   tol: 'Solver tolerance', n_jobs: 'Parallel workers (-1: all cores)', threads_per_worker: 'Threads per worker',
   allow_nonsmooth: 'Allow quasi-Newton on nonsmooth losses', feasibility_tol: 'Feasibility tolerance',
   acceptance_tol: 'Acceptance tolerance', plots: 'Plots', fit_analysis: 'Fit analysis',
-  report: 'HTML report and folders',
+  report: 'HTML report and folders', fill_gaps: 'Fill gaps in TF series',
 };
 const HELP = {
   time_unit: 'unit of the time columns: min, s or h; required. Per file: input1=min, input3=h',
@@ -26,9 +26,10 @@ const HELP = {
   method: 'scipy-slsqp: exact constraints (default); the others are JAXopt methods',
   n_starts: 'starts of the multistart; the best accepted one is kept',
   prediction_transform: 'clip = max(0, x) (default); none = x; softplus = log(1 + exp(x))',
-  tf_protein_source: 'protein_then_mrna (default): the TF protein row, else its mRNA; legacy_first_site: control only',
+  tf_protein_source: 'protein_then_mrna (default): the TF protein row, else its mRNA, else its sites alone; legacy_first_site: control only',
   ms_alignment: 'by_time (default): input1 aligned to the RNA times by time; legacy_position: control only',
   loss_type: '5 (elastic net) is the default objective',
+  fill_gaps: 'yes: a missing protein or site value between two measured times is interpolated; no (default): the series is left out',
 };
 const TABLES = [
   ['metrics', 'Objective and metrics'], ['convergence', 'Convergence'], ['multistart', 'Starts'],
@@ -229,6 +230,7 @@ async function validate() {
     stats('#coverage', [
       ['Targets to fit', `${fmt(c.targets_used)} of ${fmt(c.targets)}`], ['TFs', c.tfs],
       ['TFs: protein row', c.tfs_protein], ['TFs: mRNA', c.tfs_mrna], ['TFs: first site', c.tfs_first_site],
+      ['TFs: sites only', c.tfs_sites],
       ['TFs excluded', c.tfs_excluded], ['TF → target edges', `${fmt(c.edges_used)} of ${fmt(c.edges)}`],
       ['input1 rows', c.input1_rows], ['input3 rows', c.input3_rows], ['network edges', c.input4_rows],
     ]);

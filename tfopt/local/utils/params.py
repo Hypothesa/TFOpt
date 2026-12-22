@@ -44,7 +44,7 @@ def get_optimization_parameters(expression_matrix, tf_protein_matrix, n_reg, T_u
 
 
 def postprocess_results(result, n_alpha, n_genes, n_reg, beta_start_indices, num_psites, reg_map, gene_ids, tf_ids,
-                        psite_labels_arr):
+                        psite_labels_arr, tf_sources=None):
     """
     Post-process the optimization results to extract the final alpha and beta parameters.
 
@@ -59,12 +59,14 @@ def postprocess_results(result, n_alpha, n_genes, n_reg, beta_start_indices, num
         gene_ids (list): List of gene IDs.
         tf_ids (list): List of transcription factor IDs.
         psite_labels_arr (list): List of lists containing phosphorylation site labels.
+        tf_sources (dict | None): The series behind each TF's first beta, for the log.
 
     Returns:
         final_x (np.ndarray): Final optimization result.
         final_alpha (np.ndarray): Final alpha parameters reshaped into a matrix.
         final_beta (np.ndarray): Final beta parameters reshaped into a matrix.
     """
+    from tfopt.processing.tfseries import base_row
     final_x = result.x
     final_alpha = final_x[:n_alpha].reshape((n_genes, n_reg))
     final_beta = []
@@ -91,7 +93,8 @@ def postprocess_results(result, n_alpha, n_genes, n_reg, beta_start_indices, num
     for idx, tf in enumerate(tf_ids):
         beta_vec = final_beta[idx]
         logger.info(f"{tf}:")
-        logger.info(f"   TF {tf}: {beta_vec[0]:.4f}")
+        base = '' if tf_sources is None else base_row(tf_sources[tf])[0]
+        logger.info(f"   {base or f'TF {tf}'}: {beta_vec[0]:.4f}")
         for q in range(1, len(beta_vec)):
             label = psite_labels_arr[idx][q - 1]
             if label == "":

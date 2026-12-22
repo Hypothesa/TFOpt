@@ -101,7 +101,7 @@ def test_run_recovers_the_example_and_records_provenance(example, tmp_path):
     rc = res.run_config
     assert rc['config']['n_starts'] == 2 and rc['seeds']['multistart'] == [123, 124] and rc['kkt']['passed']
     assert {i['name'] for i in rc['inputs']} == {'input1', 'input3', 'input4', 'input1_source', 'input3_source'} and len(rc['inputs'][0]['sha256']) == 64
-    assert rc['tf_sources'] == {'protein': 2, 'mrna': 1, 'first_site': 0}
+    assert rc['tf_sources'] == {'protein': 2, 'mrna': 1, 'first_site': 0, 'site': 0}
     assert (c.results_dir / 'logs').is_dir() and any((c.results_dir / 'logs').iterdir())
     assert res.diagnostics['accepted'] and res.best_objective == pytest.approx(result.best_objective, abs=1e-15)
 

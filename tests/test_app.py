@@ -265,7 +265,7 @@ def test_gui_backend_and_api_give_identical_results(tmp_path, capfd):
     assert s["starts"] == 2 and s["constraint_checks_passed"] == s["constraint_checks"] > 0
     assert s["negative_prediction_targets"] == api.read_results(cfg.results_dir).run_config["negative_predictions"]["targets"]
     assert s["kkt_passed"] == s["kkt_conditions"] == 4 and s["tf_sources"] == {"protein": 2, "mrna": 1,
-                                                                                 "first_site": 0}
+                                                                                 "first_site": 0, "site": 0}
 
     # the bundle download: offered when the zip exists, absent (404, bundle None) when it does not
     if res["bundle"] is None:

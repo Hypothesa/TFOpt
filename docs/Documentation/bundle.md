@@ -25,6 +25,10 @@ kinases, and each TF's β split into a TF-level term (its input1 protein row, el
     Inputs up to 50 MB are copied into `provenance/inputs/`; larger ones are recorded by sha256 only
     (`tfopt bundle --max-input-mb`). Do not share a bundle made from data that must stay private.
 
+    The bundle names no folder of your computer (since 0.3.1). Bundles of 0.2.0 and 0.3.0 contain absolute paths, often with
+    the user name. For results of 0.3.0, write a new bundle with `tfopt bundle` before you share it; results of 0.2.0 need a
+    new run.
+
 ## Layout
 
 ```text
@@ -60,8 +64,8 @@ zip).
 | `producer` | object | `tfopt_version`, `git_commit`, `git_branch`, `git_dirty` (null outside a git clone), `repository`, `doi` (all versions of TFOpt; null in bundles of 0.2.0), `bundle_writer_version` |
 | `workflows` | array | `["local"]` |
 | `model` | object | `model_id` (`tfopt-local`), `variant` (the prediction transform), `description` |
-| `config` | object | the full resolved `RunConfig` (every setting, paths as strings, both time grids in minutes) |
-| `config_sha256`, `parameter_order_sha256` | string | sha256 of the configuration and of the parameter order (α per mRNA and TF slot, then β per TF) |
+| `config` | object | the full resolved `RunConfig` (every setting, both time grids in minutes). Paths are relative to the study folder or, for separate files, to the folder that holds the results folder; a path outside it is reduced to its last part. Absolute in bundles written before 0.3.1 |
+| `config_sha256`, `parameter_order_sha256` | string | sha256 of the configuration as written here (comparable between computers since 0.3.1) and of the parameter order (α per mRNA and TF slot, then β per TF) |
 | `seeds` | object | `start_seed` (starting values), `base_seed` (the configuration's `seed`), `starts` (the seed of every start: `seed + i`) |
 | `selected_start` | integer | the start written to the workbook |
 | `inputs` | array | per input (`input1`, `input3`, `input4`): `name`, `sha256`, `bytes`, `copied`, `path` (if copied), `description` |

@@ -2,6 +2,10 @@
 
 See [`release-notes/`](release-notes) for users and [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for every commit.
 
+## 0.3.1
+
+- Run bundles record paths relative to the study folder, not absolute ones; `config_sha256` is the same on every computer.
+
 ## 0.3.0
 
 - Scale the penalty of losses 5 (the default) and 6 by the variance of the observed series (`loss_version` 2), so that the weights no longer depend on the size of the changes. Results of the default loss change slightly, more where the changes are small; `loss_type = 0` is unchanged.

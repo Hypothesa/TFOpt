@@ -301,3 +301,64 @@ def test_contract_is_generated_by_the_tool_and_documented():
     page = (ROOT / "docs" / "Documentation" / "bundle.md").read_text()
     generated = page[page.index(bc.BEGIN) + len(bc.BEGIN):page.index(bc.END)]
     assert generated.strip() == bc.tables_markdown(load_contract()).strip(), "run tools/build_contract.py"
+
+
+def _texts(bundle):
+    """Every JSON, CSV and log file of a bundle, and the parts of its workbooks, as text."""
+    for path in sorted(p for p in Path(bundle).rglob("*") if p.is_file()):
+        if path.suffix == ".xlsx":
+            with zipfile.ZipFile(path) as z:
+                yield path, "".join(z.read(n).decode("utf-8", "replace") for n in z.namelist())
+        else:
+            yield path, path.read_bytes().decode("utf-8", "replace")
+
+
+@pytest.mark.parametrize("separate", [False, True], ids=["study", "separate files"])
+def test_a_bundle_names_no_folder_of_the_users_computer(tmp_path, monkeypatch, separate):
+    """The same input in two places: no absolute path in either bundle, and the same configuration hash. The results
+    folder keeps the paths, which the analyses need."""
+    from tfopt import api
+    from tfopt.examples import write_example, write_example_study
+    manifests = []
+    for user in ("user_one", "user_two"):
+        folder = tmp_path / user / "private" / "example"
+        if separate:
+            cfg = api.load_config(write_example(folder, n_starts=1), plots=False, fit_analysis=False, report=False, n_jobs=1)
+        else:
+            write_example_study(folder)
+            monkeypatch.chdir(folder.parent)  # a relative study folder, as on the command line
+            cfg = api.load_study("example", n_starts=1, plots=False, fit_analysis=False, report=False, n_jobs=1)
+        result = api.run(cfg, quiet=True)
+        assert user in (cfg.results_dir / "run_config.json").read_text()
+        # made after the run, so the log has its last lines, which name the results folder
+        for bundle in (result.bundle, make_bundle(cfg.results_dir, out_dir=tmp_path / f"{user}_b.tfopt")):
+            target = tmp_path / f"{user}_read"
+            if str(bundle).endswith(".zip"):
+                with zipfile.ZipFile(bundle) as z:
+                    z.extractall(target)
+                bundle = next(target.iterdir())
+            assert check_bundle(bundle).ok
+            for path, text in _texts(bundle):
+                assert user not in text and str(tmp_path) not in text, path
+        manifests.append(_manifest(bundle))
+    one, two = (m["config"] for m in manifests)
+    assert one == two and manifests[0]["config_sha256"] == manifests[1]["config_sha256"]
+    if separate:
+        assert (one["input1"], one["network"], one["results_dir"]) == ("data/input1.csv", "data/network", "results")
+    else:
+        assert (one["study"], one["results_dir"]) == (".", "results_tfopt")
+    assert all(i["copied"] for m in manifests for i in m["inputs"] + m["source_inputs"])
+
+
+def test_a_path_outside_the_study_is_recorded_by_name_only(tmp_path):
+    from tfopt.bundle.build import _log_with_shared_paths, _record_with_shared_paths, _shared_paths
+    study = tmp_path / "study"
+    study.mkdir()
+    rc = {"config": {"study": str(study), "results_dir": str(tmp_path / "elsewhere" / "out"), "ids": None, "method": "x"},
+          "inputs": [{"name": "data_source", "path": str(study / "data.xlsx")}], "network_folder": str(study / "network")}
+    shared = _shared_paths(rc)
+    public = _record_with_shared_paths(rc, shared)
+    assert public["config"] == {"study": ".", "results_dir": "out", "ids": None, "method": "x"}
+    assert public["inputs"][0]["path"] == "data.xlsx" and public["network_folder"] == "network"
+    assert _log_with_shared_paths(f"read {study}/data.xlsx, wrote {tmp_path}/elsewhere/out", shared) == "read data.xlsx, wrote out"
+    assert rc["config"]["study"] == str(study)  # the run's own record is not changed

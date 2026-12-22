@@ -23,8 +23,8 @@ TFOpt was originally developed by **Philomina Lillie Normann** and subsequently 
 **Abhinav Mishra**, with improvements to computational performance, code consistency, and software architecture.
 TFOpt and [KinOpt](https://github.com/bibymaths/KinOpt) are architectural twins with distinct scientific
 formulations; both come from [PhosKinTime](https://github.com/bibymaths/phoskintime). Cite TFOpt as
-[doi:10.5281/zenodo.24690567](https://doi.org/10.5281/zenodo.24690567) (all versions); release 0.2.0 is
-[doi:10.5281/zenodo.24690568](https://doi.org/10.5281/zenodo.24690568). The metadata are in
+[doi:10.5281/zenodo.24690567](https://doi.org/10.5281/zenodo.24690567) (all versions); release 0.3.0 is
+[doi:10.5281/zenodo.25543058](https://doi.org/10.5281/zenodo.25543058). The metadata are in
 [CITATION.cff](https://github.com/bibymaths/TFOpt/blob/main/CITATION.cff).
 
 ---

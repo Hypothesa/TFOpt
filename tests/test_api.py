@@ -29,41 +29,52 @@ def test_load_config_defaults_and_overrides(example, tmp_path):
     with pytest.raises(ValueError):
         api.load_config(example, method='SLSQP')
     # keys absent from a config keep the earlier tfopt-local defaults; jitter_frac is accepted
-    grids = 'time_points = [1, 2, 3]\nms_time_points = [0, 1, 2, 3]\n'
-    nogrid = tmp_path / 'nogrid.toml'
-    nogrid.write_text('[tfopt]\nn_starts = 2\n')
-    with pytest.raises(ValueError, match='no built-in time grid'):       # grids come only from the configuration
-        api.load_config(nogrid)
+    declared = 'network = "net"\ntime_unit = "min"\nvalue_type = "linear_fc"\n'
+    nothing = tmp_path / 'nothing.toml'
+    nothing.write_text('[tfopt]\nn_starts = 2\n')
+    with pytest.raises(ValueError, match='must set network, time_unit, value_type'):       # nothing is assumed
+        api.load_config(nothing)
+    legacy = tmp_path / 'legacy.toml'
+    legacy.write_text('[tfopt]\ninput4 = "input4.csv"\n' + declared)
+    with pytest.raises(ValueError, match='convert-input4'):
+        api.load_config(legacy)
     bare = tmp_path / 'bare.toml'
-    bare.write_text('[paths]\ndata_dir = "d"\n[tfopt]\njitter_frac = 0.3\n' + grids)
+    bare.write_text('[paths]\ndata_dir = "d"\n[tfopt]\njitter_frac = 0.3\n' + declared)
     b = api.load_config(bare)
+    assert b.network == tmp_path / 'd/net' and b.ids is None and b.time_points is None
     assert (b.method, b.n_starts, b.jitter_scale, b.tol, b.n_jobs) == ('lbfgsb', 4, 0.3, 1e-7, 1)
     both = tmp_path / 'both.toml'
-    both.write_text('[tfopt]\njitter_frac = 0.3\njitter_scale = 0.1\n' + grids)
+    both.write_text('[tfopt]\njitter_frac = 0.3\njitter_scale = 0.1\n' + declared)
     with pytest.raises(ValueError):
         api.load_config(both)
-    shipped = api.load_config(ROOT / 'config.toml')
+    with pytest.raises(ValueError, match='time_unit, value_type'):       # the shipped config declares no data
+        api.load_config(ROOT / 'config.toml')
+    shipped = api.load_config(ROOT / 'config.toml', time_unit='min', value_type='linear_fc')
     assert (shipped.method, shipped.n_starts, shipped.jitter_scale, shipped.tol) == ('scipy-slsqp', 64, 0.10, 1e-10)
 
 
 def test_validate_inputs(example):
     from tfopt import api
+    from tfopt.examples import example_grids
     c = api.load_config(example)
-    grids = dict(ms_time_points=c.ms_time_points, time_points=c.time_points)
-    rep = api.validate_inputs(c.input1, c.input3, c.input4, **grids)
+    given = dict(network=c.network, time_unit='min', value_type='linear_fc')
+    rep = api.validate(c)
+    assert rep.checks.equals(api.validate_inputs(c.input1, c.input3, **given).checks)
     assert rep.ok, rep.checks
     cov = rep.coverage
     assert (cov['targets'], cov['targets_used'], cov['tfs'], cov['tfs_protein'], cov['tfs_mrna'],
             cov['tfs_excluded'], cov['edges'], cov['edges_used']) == (4, 4, 4, 2, 1, 1, 8, 7)
-    assert rep.skipped.to_dict('records') == [{'Source': 'TFD', 'Target': 'G4',
+    assert rep.skipped.to_dict('records') == [{'Source': 'Z9ZZT4', 'Target': 'Z9ZZG4',
                                                'reason': 'TF has no input1 or input3 series'}]
     i1 = pd.read_csv(c.input1)
-    assert not api.validate_inputs(i1.drop(columns='x14'), c.input3, c.input4, **grids).ok          # MS grid mismatch
-    assert not api.validate_inputs(pd.concat([i1, i1.iloc[:1]]), c.input3, c.input4, **grids).ok    # duplicated row
-    bad = i1.copy(); bad.loc[0, 'x3'] = np.nan
-    assert not api.validate_inputs(bad, c.input3, c.input4, **grids).ok                              # missing value
-    assert not api.validate_inputs(c.input1, c.input3, pd.DataFrame({'Source': ['TFA']}), **grids).ok
-    assert not api.validate_inputs(c.input1, Path('/nonexistent.csv'), c.input4, **grids).ok
+    assert not api.validate_inputs(i1.drop(columns='360'), c.input3, ms_time_points=example_grids()[0],
+                                   **given).ok                                                    # not the configured times
+    assert not api.validate_inputs(pd.concat([i1, i1.iloc[:1]]), c.input3, **given).ok    # duplicated row
+    bad = i1.copy(); bad.loc[0, '5'] = np.nan
+    assert not api.validate_inputs(bad, c.input3, **given).ok                              # missing value
+    assert not api.validate_inputs(c.input1, Path('/nonexistent.csv'), **given).ok
+    rep = api.validate_inputs(c.input1, c.input3, 'input4.csv', **given)                         # legacy edge table
+    assert not rep.ok and 'convert-input4' in rep.checks.detail.iloc[0]
 
 
 def test_run_recovers_the_example_and_records_provenance(example, tmp_path):
@@ -84,12 +95,12 @@ def test_run_recovers_the_example_and_records_provenance(example, tmp_path):
     for tf, values in TRUE_BETA.items():
         np.testing.assert_allclose(beta[beta.TF == tf].Value.to_numpy(), values, atol=1e-4)
     source = beta[beta.PSite.isna()].set_index('TF').Source.to_dict()
-    assert source == {'TFA': 'protein', 'TFB': 'protein', 'TFC': 'mrna'}
+    assert source == {'Z9ZZT1': 'protein', 'Z9ZZT2': 'protein', 'Z9ZZT3': 'mrna'}
     metrics = res.sheets['Optimization Results'].set_index('Metric').Value
     assert metrics['Method'] == 'scipy-slsqp' and metrics['Prediction transform'] == 'clip'
     rc = res.run_config
     assert rc['config']['n_starts'] == 2 and rc['seeds']['multistart'] == [123, 124] and rc['kkt']['passed']
-    assert {i['name'] for i in rc['inputs']} == {'input1', 'input3', 'input4'} and len(rc['inputs'][0]['sha256']) == 64
+    assert {i['name'] for i in rc['inputs']} == {'input1', 'input3', 'input4', 'input1_source', 'input3_source'} and len(rc['inputs'][0]['sha256']) == 64
     assert rc['tf_sources'] == {'protein': 2, 'mrna': 1, 'first_site': 0}
     assert (c.results_dir / 'logs').is_dir() and any((c.results_dir / 'logs').iterdir())
     assert res.diagnostics['accepted'] and res.best_objective == pytest.approx(result.best_objective, abs=1e-15)
@@ -131,13 +142,13 @@ def test_tfopt_local_help_without_config_and_clear_error(tmp_path):
 
 
 def test_no_built_in_time_grid():
-    """Owner decision: every time grid comes from the configuration; the package defines none."""
+    """Owner decision: the times come from the files; the package defines no grid, and no TNBC grid anywhere."""
     import re
     pattern = re.compile(r'\b(4\.?0?, ?8\.?0?, ?15|0\.0, ?0\.5, ?0\.75|8, ?16, ?30, ?60)')
     for path in (ROOT / 'tfopt').rglob('*.py'):
-        if path.parent.name == 'examples':      # the example project writes its own config.toml with its grids
-            continue
         assert not pattern.search(path.read_text()), path
+    for path in (ROOT / 'config.toml', ROOT / 'notebooks/data/toy.toml', ROOT / 'notebooks/data/generate.py'):
+        assert not pattern.search(path.read_text()) and 'time_points =' not in path.read_text(), path
     from tfopt.processing.tfseries import build_tf_series
     with pytest.raises(ValueError, match='no built-in time grid'):
         build_tf_series(pd.DataFrame(columns=['GeneID', 'Psite']), pd.DataFrame(columns=['GeneID']))

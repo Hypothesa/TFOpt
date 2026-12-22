@@ -7,7 +7,7 @@ import jax.numpy as jnp
 import pandas as pd
 import pytest
 # The RNA grid comes from the configuration (TFOpt has no built-in time grid): the toy config's grid.
-TIMES=__import__('tomllib').loads((__import__('pathlib').Path(__file__).resolve().parents[1]/'notebooks/data/toy.toml').read_text())['tfopt']['time_points']
+TIMES=[0,5,10,20,40,60,90,120,180]  # the toy files' own column names (min)
 
 
 def test_transforms_and_default():
@@ -72,11 +72,11 @@ def test_workbook_records_transform_and_analysis_follows_it(workbook_file):
     metrics = sheets['Optimization Results'].set_index('Metric').Value
     assert metrics['Prediction transform'] == 'clip'
     raw = Path(__file__).resolve().parents[1] / 'notebooks/data/input1.csv'
-    beta = sheets['Beta Values']; beta.loc[beta.TF.eq('TF1'), 'Value'] = [-1., 2.]
-    neg = pd.read_csv(raw); neg.loc[neg.GeneID.eq('TF1') & neg.Psite.isna(), neg.columns[2:]] = 5.
-    neg.loc[neg.GeneID.eq('TF1') & neg.Psite.eq('S_1'), neg.columns[2:]] = 0.   # TF1 activity = -5
+    beta = sheets['Beta Values']; beta.loc[beta.TF.eq('Z9ZZF1'), 'Value'] = [-1., 2.]
+    neg = pd.read_csv(raw); neg.loc[neg.GeneID.eq('Z9ZZF1') & neg.Psite.isna(), neg.columns[2:]] = 5.
+    neg.loc[neg.GeneID.eq('Z9ZZF1') & neg.Psite.eq('S_1'), neg.columns[2:]] = 0.   # Z9ZZF1 activity = -5
     sheets['Beta Values'] = beta
     clip = analyze(load_workbook(sheets,TIMES), neg)
     sheets['Optimization Results'] = sheets['Optimization Results'].replace({'clip': 'none'})
     none = analyze(load_workbook(sheets,TIMES), neg)
-    assert (none.targets['G1']['prediction'] < 0).all() and (clip.targets['G1']['prediction'] == 0).all()
+    assert (none.targets['Z9ZZG1']['prediction'] < 0).all() and (clip.targets['Z9ZZG1']['prediction'] == 0).all()

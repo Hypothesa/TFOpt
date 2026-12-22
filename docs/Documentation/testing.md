@@ -53,6 +53,7 @@ non-converged fits never count as validation success.
 | `tests/test_packaging.py` | Dependencies, distribution layout and version |
 | `tests/test_repository.py` | Generated folders are ignored by git |
 | `tests/test_docs_tutorials.py` | Every notebook is a page of the docs navigation; the docs build renders the tutorials first; the rendered tutorials are not tracked |
+| `tests/test_ecosystem_inputs.py` | Declared times, units and value types; canonical ids and unresolved entities; ptmweave networks (its invented `example_network`), signs and scores; the input4 converter; every start; bundles by copy and by reference |
 | `tests/test_docs_assets.py` | The brand marks are the output of `tools/build_brand.py` and use no font outlines; the site's logo, favicon, footer and navigation; no page refers to removed pages, scripts or the dashboard, or presents a default time grid |
 | `tests/test_use_cases.py` | The three use cases of the docs (`docs/examples/`) run as published on the synthetic example |
 

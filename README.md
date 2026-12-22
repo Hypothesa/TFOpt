@@ -42,13 +42,13 @@ From a clone of the repository, with [Pixi](https://pixi.sh):
 
 ```bash
 pixi install
-pixi run tfopt example my-project                       # a synthetic example project (config.toml and three CSVs)
+pixi run tfopt example my-project                       # a synthetic example project (config.toml, two CSVs, a network)
 pixi run tfopt validate --config my-project/config.toml
 pixi run tfopt run --config my-project/config.toml      # or: pixi run tfopt-local --config my-project/config.toml
 ```
 
 TFOpt installs three commands: `tfopt` (subcommands `run`, `validate`, `bundle`, `readout`, `figures`, `network`,
-`similarity`, `diagram`, `example`, `app`), `tfopt-local` (the fit with the options of earlier versions) and
+`similarity`, `diagram`, `example`, `ids-input`, `convert-input4`, `app`), `tfopt-local` (the fit with the options of earlier versions) and
 `tfopt-app` (a guided GUI in the browser). The library is `tfopt.api` (`load_config`, `RunConfig`, `validate_inputs`,
 `run`, `read_results`). See [Command line](https://bibymaths.github.io/TFOpt/Documentation/cli.html).
 
@@ -59,15 +59,16 @@ tutorial data.
 - `input1`: TF protein and phosphosite series: `GeneID`, `Psite`, then one column per MS time point. The empty-Psite
   row is the TF's protein series and `S_`/`T_`/`Y_` rows are its phosphosites. A TF without a protein row falls back
   to its input3 mRNA (logged); a TF with neither is excluded with its edges (logged).
-- `input3`: mRNA series: `GeneID`, then one column per RNA time point.
-- `input4`: regulation edges: `Source` TF, `Target` mRNA.
+- `input3`: mRNA series: `GeneID`, then one column per RNA time point; these are the fit times.
+- `network`: a [ptmweave](https://github.com/bibymaths/ptmweave) network folder; its `tf->gene` edges are fitted. A former
+  `input4.csv` is converted once with `tfopt convert-input4`.
 
-The time grids are part of the configuration and have no default: `[tfopt] time_points` (RNA times of input3's
-columns, the fit times) and `ms_time_points` (MS times of input1's columns). input1 series are taken at the RNA times by
-actual time.
+Time columns are named by their time (`0`, `0.5`, `4`), and `time_unit` and `value_type` must be declared: TFOpt assumes
+neither. `GeneID` holds UniProt accessions, or names that `ids` (from `ptmweave map --key`) maps to them. input1 series are
+taken at the RNA times by actual time. See [Inputs](https://bibymaths.github.io/TFOpt/Documentation/inputs.html).
 
 Results go to `paths.results_dir`: the workbook `tfopt_results.xlsx` (Alpha Values, Beta Values with `Source`,
-Residuals, Observed, Estimated, Optimization Results, KKT Diagnostics, KKT Multipliers, Prediction Check), `multistart_summary.csv`,
+Residuals, Observed, Estimated, Optimization Results, KKT Diagnostics, KKT Multipliers, Prediction Check, Entities, Metadata), `multistart_summary.csv`,
 `multistart_params.npz`, `diagnostics.json`, `run_config.json`, fit plots, fit-analysis figures, LaTeX tables,
 `report.html` and the run bundle `<results>.tfopt.zip`. Use a new results folder for each run.
 
@@ -79,7 +80,7 @@ Residuals, Observed, Estimated, Optimization Results, KKT Diagnostics, KKT Multi
 | `loss_type` | 5 (elastic net) |
 | β bounds | −4, 4 |
 | `tf_protein_source`, `ms_alignment` | `protein_then_mrna`, `by_time` |
-| `time_points`, `ms_time_points` | required, no default |
+| `network`, `time_unit`, `value_type` | required, no default |
 
 See the [Configuration Reference](https://bibymaths.github.io/TFOpt/Documentation/configuration.html).
 

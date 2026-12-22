@@ -10,9 +10,9 @@ import pandas as pd
 import pytest
 from scipy.interpolate import PchipInterpolator
 
-from tests.t6_reference import MS_TIMES, RNA_TIMES, rebuild_estimated, shipped_data_dir
+from tests.t6_reference import MS_TIMES, RNA_TIMES, named_copies, rebuild_estimated, shipped_data_dir
 
-TOY_TIMES = [4, 8, 15, 30, 60, 120, 240, 480, 960]
+TOY_TIMES = [0, 5, 10, 20, 40, 60, 90, 120, 180]
 SHIPPED = shipped_data_dir()
 shipped = pytest.mark.skipif(SHIPPED is None, reason='TFOPT_T6_DATA not set')
 
@@ -38,9 +38,9 @@ def series_log():
     log.setLevel(level)
 
 
-def _layout(tmp_path, n_cols=9):
+def _layout(tmp_path, ms=TOY_TIMES, rna=TOY_TIMES):
     """Real input1 layout: empty-Psite protein rows first, then the TF's sites."""
-    cols = [f'x{i}' for i in range(1, n_cols + 1)]
+    n_cols, cols, rna_cols = len(ms), [f'{t:g}' for t in ms], [f'{t:g}' for t in rna]
     base = np.arange(n_cols, dtype=float)
     rows = [('TFA', '', 10 + base), ('TFA', 'S_1', 20 + base), ('TFA', 'T_2', 30 + base),   # protein + 2 sites
             ('TFB', 'S_5', 40 + base),                                                    # sites only, has mRNA
@@ -48,7 +48,6 @@ def _layout(tmp_path, n_cols=9):
             ('TFE', 'Y_9', 60 + base)]                                                    # sites only, no mRNA
     input1 = pd.DataFrame([[g, p, *v] for g, p, v in rows], columns=['GeneID', 'Psite', *cols])
     input1.loc[input1.Psite == '', 'Psite'] = np.nan          # as pandas reads an empty CSV cell
-    rna_cols = [f'x{i}' for i in range(1, 10)]
     input3 = pd.DataFrame([['TFB', *(70 + np.arange(9.))], ['TFD', *(80 + np.arange(9.))], ['G1', *np.ones(9)]],
                           columns=['GeneID', *rna_cols])
     input4 = pd.DataFrame({'Source': ['TFA', 'TFB', 'TFC', 'TFD', 'TFE'], 'Target': ['G1'] * 5})
@@ -176,7 +175,7 @@ def _check_rebuild(path, input1, input3, ms, rna, alignment):
 def test_reference_rebuild_toy(tmp_path, problem):
     root = __import__('pathlib').Path(__file__).parents[1] / 'notebooks/data'
     path, _ = _random_fit_workbook(tmp_path, problem['data_with_sources'])
-    beta = _check_rebuild(path, pd.read_csv(root / 'input1.csv'), pd.read_csv(root / 'input3.csv'),
+    beta = _check_rebuild(path, *(pd.read_csv(root / f'{n}.csv', float_precision='round_trip') for n in ('input1', 'input3')),
                           TOY_TIMES, TOY_TIMES, 'by_time')
     sources = problem['sources']
     for row in beta[beta.PSite.isna()].itertuples():
@@ -186,22 +185,25 @@ def test_reference_rebuild_toy(tmp_path, problem):
 @shipped
 def test_reference_rebuild_shipped_inputs(tmp_path):
     from tfopt.local.optcon.filter import load_and_filter_data
-    data = load_and_filter_data(input1=SHIPPED / 'input1.csv', input3=SHIPPED / 'input3.csv',
-                                input4=SHIPPED / 'input4.csv', ms_time_points=MS_TIMES, rna_time_points=RNA_TIMES,
+    d = named_copies(SHIPPED, tmp_path)
+    data = load_and_filter_data(input1=d / 'input1.csv', input3=d / 'input3.csv',
+                                input4=d / 'input4.csv', ms_time_points=MS_TIMES, rna_time_points=RNA_TIMES,
                                 with_sources=True)
     sources = data[-1]
     assert len(data[0]) == 16 and 'mrna' in sources.values() and 'protein' in sources.values()
     path, _ = _random_fit_workbook(tmp_path, data)
-    _check_rebuild(path, pd.read_csv(SHIPPED / 'input1.csv'), pd.read_csv(SHIPPED / 'input3.csv'),
+    _check_rebuild(path, pd.read_csv(d / 'input1.csv', float_precision='round_trip'),
+                   pd.read_csv(d / 'input3.csv', float_precision='round_trip'),
                    MS_TIMES, RNA_TIMES, 'by_time')
 
 
 @shipped
-def test_legacy_first_site_reproduces_shipped_estimated():
+def test_legacy_first_site_reproduces_shipped_estimated(tmp_path):
     from tfopt.local.optcon.filter import load_and_filter_data, prepare_data
     from tfopt.local.objfn.minfn import compute_predictions
-    data = load_and_filter_data(input1=SHIPPED / 'input1.csv', input3=SHIPPED / 'input3.csv',
-                                input4=SHIPPED / 'input4.csv', source='legacy_first_site', alignment='legacy_position',
+    d = named_copies(SHIPPED, tmp_path)
+    data = load_and_filter_data(input1=d / 'input1.csv', input3=d / 'input3.csv',
+                                input4=d / 'input4.csv', source='legacy_first_site', alignment='legacy_position',
                                 ms_time_points=MS_TIMES, rna_time_points=RNA_TIMES, with_sources=True)
     genes, expr, _, tfs, protein, sites, labels, tcols, reg_map, _ = data
     arrays, T = prepare_data(genes, expr, tfs, protein, sites, labels, tcols, reg_map)
@@ -247,7 +249,7 @@ def test_alignment_exact_points_and_pchip():
 
 def test_legacy_position_alignment_warns(tmp_path, series_log):
     from processing.tfseries import build_tf_series
-    d = _layout(tmp_path, n_cols=14)
+    d = _layout(tmp_path, MS_TIMES, RNA_TIMES)
     build_tf_series(pd.read_csv(d / 'input1.csv'), pd.read_csv(d / 'input3.csv'), ms_time_points=MS_TIMES,
                     rna_time_points=RNA_TIMES, alignment='legacy_position')
     assert any('15' in m and '16' in m for m in series_log)

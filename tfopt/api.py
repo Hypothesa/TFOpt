@@ -4,13 +4,17 @@ The command line (``tfopt run``, ``tfopt-local``) and the GUI (``tfopt-app``) ca
 
     from tfopt import api
     config = api.load_config("config.toml", n_starts=8)        # or api.RunConfig(input1=..., input3=..., ...)
-    report = api.validate_inputs(config.input1, config.input3, config.input4)
+    report = api.validate(config)
     result = api.run(config)                                    # writes config.results_dir
     results = api.read_results(config.results_dir)
 
 Nothing is read from config.toml at import, and ``run`` takes every path and setting from the ``RunConfig``.
 TFOpt's model (DECISIONS_T6): target mRNA (input3) = Σ_TF α · (β0·X_TF + Σ_s β_s·S_TF,s), with X_TF the TF's input1
-protein row (else its input3 mRNA), S_TF,s its own input1 sites, the TF→target edges from input4.
+protein row (else its input3 mRNA), S_TF,s its own input1 sites, the TF→target edges from the network.
+
+The inputs are declared, never guessed: ``time_unit`` and ``value_type`` have no default, every time column is named by
+its time, and entities are UniProt accessions or names listed in ``ids`` (``tfopt.processing.prepare``). The fit reads
+minutes, linear fold changes and canonical ids.
 """
 from __future__ import annotations
 
@@ -32,7 +36,14 @@ TF_PROTEIN_SOURCES = ('protein_then_mrna', 'mrna', 'legacy_first_site')
 MS_ALIGNMENTS = ('by_time', 'legacy_position')
 LOSS_TYPES = {0: 'MSE', 1: 'MAE', 2: 'soft L1', 3: 'Cauchy', 4: 'arctan', 5: 'elastic net', 6: 'Tikhonov'}
 
-_PATH_FIELDS = ('input1', 'input3', 'input4', 'results_dir', 'copy_to_ode_data_dir')
+#: What the sign of each weight means. Negative weights are kept as fitted, in every start.
+WEIGHT_SIGNS = {
+    'alpha': 'alpha >= 0: the share of a TF in its target (sums to 1 per mRNA); it has no sign',
+    'beta': 'beta may be negative: the component (the TF-level term or a phosphosite) lowers the TF activity; betas sum '
+            'to 1 per TF. Kept as fitted; not a mode of regulation. The sign of a network edge is recorded with the '
+            'edge (network_sign) and is not used by the fit'}
+
+_PATH_FIELDS = ('input1', 'input3', 'input4', 'results_dir', 'copy_to_ode_data_dir', 'network', 'ids')
 
 
 @dataclass
@@ -40,9 +51,10 @@ class RunConfig:
     """Every setting of a TFOpt run. Defaults are those of the shipped config.toml.
 
     Attributes:
-        input1 (Path): TF protein and phosphosite series (``GeneID, Psite, x1..``; empty Psite = protein row).
-        input3 (Path): mRNA series (``GeneID, x1..``): the targets, and the mRNA fallback of a TF.
-        input4 (Path): Regulation edges (``Source`` TF, ``Target`` mRNA).
+        input1 (Path): TF protein and phosphosite series (``GeneID, Psite`` and one column per time, named by it;
+            empty Psite = protein row).
+        input3 (Path): mRNA series (``GeneID`` and the time columns): the targets, and the mRNA fallback of a TF.
+        input4 (None): The legacy edge table; a run refuses it (``tfopt convert-input4`` makes a network of it).
         results_dir (Path): Output folder of the run.
         method (str): ``scipy-slsqp`` (exact constraints) or a JAXopt method (approximate for ill-conditioned fits).
         n_starts (int): Number of multistart starts.
@@ -57,8 +69,9 @@ class RunConfig:
             Estimated.
         tf_protein_source (str): ``protein_then_mrna`` (default), ``mrna`` or ``legacy_first_site`` (control only).
         ms_alignment (str): ``by_time`` (default) or ``legacy_position`` (control only).
-        time_points (list[float]): RNA grid (input3 columns), minutes. Required: TFOpt has no built-in grid.
-        ms_time_points (list[float]): MS grid (input1 columns), minutes. Required.
+        time_points (list[float] | None): RNA times in minutes. None: the times input3's columns name. If set, they
+            must be those times (a check); TFOpt has no built-in time grid.
+        ms_time_points (list[float] | None): MS times in minutes, as ``time_points`` for input1.
         out_file (str): Name of the results workbook.
         maxiter (int): Solver iteration cap.
         tol (float): Solver tolerance (SLSQP ftol).
@@ -72,14 +85,21 @@ class RunConfig:
         report (bool): Group per-target files into folders and write ``report.html`` and the LaTeX tables.
         copy_to_ode_data_dir (Path | None): Also copy the workbook into this folder (never over an existing file).
         bundle (bool): Write the run bundle ``<results_dir>/<results_dir name>.tfopt.zip`` (see ``tfopt.bundle``).
+        network (Path): Folder of a ptmweave network (``ptmweave-network/1``); its ``tf->gene`` edges are fitted.
+            Required.
+        ids (Path | None): Output of ``ptmweave map --key``, when ``GeneID`` holds names instead of accessions.
+        time_unit (str | dict): Unit of the time columns: ``s``, ``min`` or ``h``; one for both files, or
+            ``{"input1": ..., "input3": ...}``. Required.
+        value_type (str | dict): ``linear_fc``, ``log2_fc``, ``intensity`` or ``log2_intensity``, likewise. Required.
+        baseline (float | dict | None): Reference time of an intensity, in the file's time unit.
     """
 
     input1: Path
     input3: Path
-    input4: Path
-    results_dir: Path
-    time_points: list
-    ms_time_points: list
+    input4: Path | None = None
+    results_dir: Path | None = None
+    time_points: list | None = None
+    ms_time_points: list | None = None
     method: str = 'scipy-slsqp'
     n_starts: int = 64
     jitter_scale: float = 0.10
@@ -105,14 +125,26 @@ class RunConfig:
     report: bool = True
     copy_to_ode_data_dir: Path | None = None
     bundle: bool = True
+    network: Path | None = None
+    ids: Path | None = None
+    time_unit: str | dict | None = None
+    value_type: str | dict | None = None
+    baseline: float | dict | None = None
 
     def __post_init__(self):
         from tfopt.local.objfn.minfn import PREDICTION_TRANSFORMS
+        from tfopt.processing.prepare import INPUT4_MESSAGE, declarations
         from tfopt.local.opt.optrun import METHODS
         for name in _PATH_FIELDS:
             value = getattr(self, name)
             if value is not None:
                 setattr(self, name, Path(value))
+        if self.input4 is not None:
+            raise ValueError(INPUT4_MESSAGE)
+        for name, what in (('results_dir', 'the output folder'), ('network', 'a ptmweave network folder')):
+            if getattr(self, name) is None:
+                raise ValueError(f'{name} ({what}) must be set')
+        declarations(self.time_unit, self.value_type, self.baseline)  # both required: nothing is assumed
         if self.method not in METHODS:
             raise ValueError(f"method {self.method!r} is not supported; choose from {', '.join(METHODS)}")
         if self.prediction_transform not in PREDICTION_TRANSFORMS:
@@ -131,8 +163,9 @@ class RunConfig:
             raise ValueError('lower_bound must not exceed upper_bound')
         self.loss_type = int(self.loss_type)
         self.n_starts = int(self.n_starts)
-        self.time_points = [float(t) for t in self.time_points]
-        self.ms_time_points = [float(t) for t in self.ms_time_points]
+        for name in ('time_points', 'ms_time_points'):
+            value = getattr(self, name)
+            setattr(self, name, None if value is None or len(value) == 0 else [float(t) for t in value])
 
     @property
     def workbook(self) -> Path:
@@ -194,19 +227,24 @@ def load_config(path=None, **overrides) -> RunConfig:
     values = {
         'input1': data_dir / tf.get('input1', 'input1.csv'),
         'input3': data_dir / tf.get('input3', 'input3.csv'),
-        'input4': data_dir / tf.get('input4', 'input4.csv'),
         'results_dir': root / paths.get('results_dir', 'results'),
     }
-    simple = {f.name for f in dataclasses.fields(RunConfig)} - set(values) - {'copy_to_ode_data_dir'}
+    if tf.get('input4') and 'input4' not in overrides:
+        from tfopt.processing.prepare import INPUT4_MESSAGE
+        raise ValueError(f'{path}: {INPUT4_MESSAGE}')
+    for key in ('network', 'ids'):
+        if tf.get(key):
+            values[key] = data_dir / tf.pop(key)
+    simple = {f.name for f in dataclasses.fields(RunConfig)} - set(values) - {'copy_to_ode_data_dir', 'input4'}
     for key in simple:
         if key in tf:
             values[key] = tf[key]
     if tf.get('copy_to_ode_data_dir'):
         values['copy_to_ode_data_dir'] = root / paths.get('ode_data_dir', 'data/ode')
-    missing = [k for k in ('time_points', 'ms_time_points') if k not in values and k not in overrides]
+    missing = [k for k in ('network', 'time_unit', 'value_type') if k not in values and k not in overrides]
     if missing:
-        raise ValueError(f"{path}: [tfopt] must set {' and '.join(missing)} (the RNA and MS time grids in minutes); "
-                         'TFOpt has no built-in time grid')
+        raise ValueError(f"{path}: [tfopt] must set {', '.join(missing)}; TFOpt assumes no network, time unit or kind of "
+                         'value')
     for key, value in LEGACY_DEFAULTS.items():
         values.setdefault(key, value)
     unknown = set(overrides) - {f.name for f in dataclasses.fields(RunConfig)}
@@ -245,59 +283,79 @@ class ValidationReport:
         return self.errors.empty
 
 
-def validate_inputs(input1, input3, input4, *, ms_time_points, time_points,
-                    tf_protein_source='protein_then_mrna', ms_alignment='by_time') -> ValidationReport:
-    """Check input1, input3 and input4 before a run: columns, values, duplicates, coverage and what a run drops.
+class InputError(ValueError):
+    """The input files cannot be read as declared (``validate`` reports the same without raising)."""
 
-    The checks mirror what ``tfopt.local`` requires: numeric, finite time series with as many columns as the
-    configured grids; unique (GeneID, Psite) rows in input1; TF and target identifiers in input4. A TF without a
+
+def validate(config: RunConfig) -> ValidationReport:
+    """`validate_inputs` with the inputs and declarations of a RunConfig."""
+    c = config
+    return validate_inputs(c.input1, c.input3, network=c.network, ids=c.ids, time_unit=c.time_unit,
+                           value_type=c.value_type, baseline=c.baseline, ms_time_points=c.ms_time_points,
+                           time_points=c.time_points, tf_protein_source=c.tf_protein_source,
+                           ms_alignment=c.ms_alignment)
+
+
+def _grid_errors(prepared, ms_time_points, time_points) -> list:
+    """How the configured grids (None: not configured) differ from the times the files name."""
+    errors = []
+    for name, grid, times in (('input1', ms_time_points, prepared.ms_time_points),
+                              ('input3', time_points, prepared.time_points)):
+        if grid is not None and not (len(grid) == len(times) and np.allclose(grid, times, rtol=1e-9, atol=1e-12)):
+            errors.append(f'{name} has the times {times} (min), the configuration {list(grid)}')
+    return errors
+
+
+def validate_inputs(input1, input3, input4=None, *, ms_time_points=None, time_points=None,
+                    tf_protein_source='protein_then_mrna', ms_alignment='by_time', network=None, ids=None,
+                    time_unit=None, value_type=None, baseline=None) -> ValidationReport:
+    """Check the inputs before a run: declarations, headers, ids, values, duplicates, coverage and what a run drops.
+
+    The inputs are prepared as a run prepares them (``tfopt.processing.prepare``); a missing declaration, a positional
+    header or an unusable network is the error ``inputs``. The other checks mirror what ``tfopt.local`` requires:
+    numeric, finite time series; unique (GeneID, Psite) rows in input1. Entities without a canonical id are listed
+    (warning ``entities without an id``, and in ``skipped``). A TF without a
     base series (no input1 protein row and no input3 mRNA) is dropped with its edges (warning); a target without
     an input3 row, or without a regulator with a series, is dropped (warning).
 
     Args:
-        input1, input3, input4 (str | Path | DataFrame): The inputs.
-        ms_time_points, time_points (list[float]): MS and RNA grids from the configuration (required).
+        input1, input3 (str | Path | DataFrame): The data files.
+        input4: The legacy edge table: refused, with the command that converts it.
+        ms_time_points, time_points (list[float] | None): Configured times in minutes, checked against the files.
         tf_protein_source, ms_alignment (str): As the run settings.
+        network, ids, time_unit, value_type, baseline: As the run settings.
 
     Returns:
         ValidationReport: Checks, coverage and what a run would skip.
     """
+    from tfopt.processing.prepare import INPUT4_MESSAGE, prepare_inputs
     rows = []
 
     def add(check, status, count=0, detail=''):
         rows.append({'check': check, 'status': status, 'count': int(count), 'detail': detail})
 
-    def read(x, name):
-        if isinstance(x, pd.DataFrame):
-            return x.copy()
-        try:
-            return pd.read_csv(x)
-        except Exception as exc:  # unreadable file
-            add(f'{name} readable', 'error', 1, str(exc))
-            return None
-
-    ms, rna = list(ms_time_points), list(time_points)
-    d1, d3, d4 = read(input1, 'input1'), read(input3, 'input3'), read(input4, 'input4')
     coverage = {'input1_rows': 0, 'input3_rows': 0, 'input4_rows': 0, 'targets': 0, 'targets_used': 0, 'tfs': 0,
                 'tfs_protein': 0, 'tfs_mrna': 0, 'tfs_first_site': 0, 'tfs_excluded': 0, 'edges': 0, 'edges_used': 0}
     skipped = pd.DataFrame(columns=['Source', 'Target', 'reason'])
-    if d1 is None or d3 is None or d4 is None:
+    try:
+        if input4 is not None:
+            raise ValueError(INPUT4_MESSAGE)
+        prepared = prepare_inputs(input1, input3, network, ids=ids, time_unit=time_unit, value_type=value_type,
+                                  baseline=baseline)
+    except (ValueError, OSError) as exc:
+        add('inputs', 'error', 1, str(exc))
         return ValidationReport(pd.DataFrame(rows), coverage, skipped)
-
-    miss = [f'input1: {c}' for c in ('GeneID', 'Psite') if c not in d1.columns]
-    miss += ['input3: GeneID'] if 'GeneID' not in d3.columns else []
-    miss += [f'input4: {c}' for c in ('Source', 'Target') if c not in d4.columns]
-    if miss:
-        add('missing columns', 'error', len(miss), '; '.join(miss))
-        return ValidationReport(pd.DataFrame(rows), coverage, skipped)
-    add('missing columns', 'ok')
+    add('inputs', 'ok')
+    left_out = prepared.unresolved
+    add('entities without an id', 'warning' if len(left_out) else 'ok', len(left_out),
+        '; '.join(f'{r.table} {r.input}: {r.reason}' for r in left_out.head(10).itertuples()))
+    not_used = prepared.network['edges_left_out']
+    add('network edges not used', 'ok', sum(not_used.values()), ', '.join(f'{k} {n}' for k, n in not_used.items()))
+    d1, d3, d4 = prepared.input1, prepared.input3, prepared.input4
+    ms, rna = prepared.ms_time_points, prepared.time_points
     cols1 = [c for c in d1.columns if c not in ('GeneID', 'Psite')]
     cols3 = [c for c in d3.columns if c != 'GeneID']
-    grid_errors = []
-    if len(cols1) != len(ms):
-        grid_errors.append(f'input1 has {len(cols1)} time columns, the MS grid has {len(ms)}')
-    if len(cols3) != len(rna):
-        grid_errors.append(f'input3 has {len(cols3)} time columns, the RNA grid has {len(rna)}')
+    grid_errors = _grid_errors(prepared, ms_time_points, time_points)
     add('time grids', 'error' if grid_errors else 'ok', len(grid_errors), '; '.join(grid_errors))
     if grid_errors:
         return ValidationReport(pd.DataFrame(rows), coverage, skipped)
@@ -313,15 +371,9 @@ def validate_inputs(input1, input3, input4, *, ms_time_points, time_points,
     dup1 = d1.duplicated(['GeneID', 'Psite'], keep=False)
     add('duplicated input1 row', 'error' if dup1.any() else 'ok', dup1.sum(),
         ', '.join((d1.loc[dup1, 'GeneID'] + ' ' + d1.loc[dup1, 'Psite']).drop_duplicates().head(10)))
-    odd = ~(d1['Psite'].eq('') | d1['Psite'].str.match(r'^[STY]_'))
-    add('input1 Psite neither empty nor S_/T_/Y_', 'warning' if odd.any() else 'ok', odd.sum(),
-        'rows ignored: ' + ', '.join((d1.loc[odd, 'GeneID'] + ' ' + d1.loc[odd, 'Psite']).head(10)) if odd.any() else '')
     dup3 = d3['GeneID'].duplicated(keep=False)
     add('duplicated input3 row', 'warning' if dup3.any() else 'ok', dup3.sum(),
         'the first row of each GeneID is used' if dup3.any() else '')
-    empty_ids = d4[['Source', 'Target']].isna().any(axis=1) | d4[['Source', 'Target']].astype(str).apply(
-        lambda s: s.str.strip().eq('')).any(axis=1)
-    add('input4 missing identifiers', 'error' if empty_ids.any() else 'ok', empty_ids.sum())
     if any(r['status'] == 'error' for r in rows):
         return ValidationReport(pd.DataFrame(rows), coverage, skipped)
 
@@ -429,6 +481,9 @@ def _sha256(path) -> str:
 def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     """Run the fit with a RunConfig and write the results to ``config.results_dir``.
 
+    The inputs are first converted to the form the model reads (minutes, linear fold changes, canonical ids) and
+    written to ``<results_dir>/inputs``; the rows left out are listed in ``unresolved_entities.csv``.
+
     Writes the same outputs as ``tfopt-local``: the workbook (Alpha Values, Beta Values with Source, Residuals,
     Observed, Estimated, Optimization Results, KKT Diagnostics, KKT Multipliers), multistart_summary.csv,
     multistart_params.npz, diagnostics.json and, if enabled, the plots, fit-analysis figures, LaTeX tables and
@@ -448,7 +503,7 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     from tfopt.local.config.logconf import setup_logger
     from tfopt.local.exporter.plotout import plot_estimated_vs_observed, plot_multistart_summary_runtime_overlay
     from tfopt.local.exporter.sheetutils import (export_multistart_results, export_to_ode_data_dir,
-                                                 save_multistart_solutions_npz, save_results_to_excel)
+                                                 save_multistart_solutions_npz, save_results_to_excel, workbook_order)
     from tfopt.local.objfn.minfn import compute_predictions, objective_
     from tfopt.local.opt.optrun import multistart_config, run_optimizer, run_optimizer_multistart, \
         _get_constraint_violation
@@ -469,12 +524,29 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
         if isinstance(handler, logging.StreamHandler) and not isinstance(handler, logging.FileHandler):
             handler.setLevel(logging.WARNING if quiet else logging.INFO)
     logger.info('[Local Optimization] mRNA-TF Optimization Problem Started')
+    from tfopt.processing.prepare import NO_REFERENCE, prepare_inputs
+    try:
+        prepared = prepare_inputs(c.input1, c.input3, c.network, ids=c.ids, time_unit=c.time_unit,
+                                  value_type=c.value_type, baseline=c.baseline)
+    except (ValueError, OSError) as exc:
+        raise InputError(str(exc)) from exc
+    grid_errors = _grid_errors(prepared, c.ms_time_points, c.time_points)
+    if grid_errors:
+        raise InputError('; '.join(grid_errors))
+    c = c.replace(ms_time_points=prepared.ms_time_points, time_points=prepared.time_points)
+    model_inputs = prepared.write(out_dir / 'inputs')
+    prepared.unresolved.to_csv(out_dir / 'unresolved_entities.csv', index=False)
+    for r in prepared.unresolved.itertuples():
+        logger.warning(f'{r.table} {r.input} left out: {r.status} ({r.reason})')
+    net = prepared.network
+    logger.info(f"[Network] {net['edges_used']} TF -> gene edges used; not used: {net['edges_left_out'] or 'none'}; "
+                f"licences: {', '.join(net['licences'].get('licences', []))}")
     workbook = out_dir / c.out_file
     transform, loss_type = c.prediction_transform, c.loss_type
 
     (gene_ids, expr_matrix, expr_time_cols, tf_ids, tf_protein, tf_psite_data, tf_psite_labels, tf_time_cols,
      reg_map, tf_sources) = load_and_filter_data(
-        input1=c.input1, input3=c.input3, input4=c.input4, source=c.tf_protein_source, alignment=c.ms_alignment,
+        **model_inputs, source=c.tf_protein_source, alignment=c.ms_alignment,
         ms_time_points=c.ms_time_points, rna_time_points=c.time_points, with_sources=True)
     fixed_arrays, T_use = prepare_data(gene_ids, expr_matrix, tf_ids, tf_protein, tf_psite_data, tf_psite_labels,
                                        tf_time_cols, reg_map)
@@ -501,7 +573,8 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
                 f"cv={_get_constraint_violation(result)} start_id={getattr(result, 'start_id', None)}")
     summary = export_multistart_results(all_results)
     summary.to_csv(out_dir / 'multistart_summary.csv', index=False)
-    save_multistart_solutions_npz(all_results, out_dir / 'multistart_params.npz')
+    order = workbook_order([int(np.sum(np.asarray(row) >= 0)) for row in regulators], n_reg, len(x0))
+    save_multistart_solutions_npz(all_results, out_dir / 'multistart_params.npz', order)
     if c.plots:
         plot_multistart_summary_runtime_overlay(out_dir / 'multistart_summary.csv',
                                                 out_path=out_dir / 'multistart_fun_vs_rank_runtime.png',
@@ -535,10 +608,19 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     if c.plots:
         plot_estimated_vs_observed(predictions, expression_matrix, gene_ids, c.time_points, regulators,
                                    tf_protein_matrix, tf_ids, num_targets=n_genes, save_path=out_dir)
+    git = _git_info()
+    metadata = {'tool': 'TFOpt', 'version': __version__, 'git_commit': git['commit'],
+                'network_format': net['format'], 'network_input_sha256': net['input_sha256'],
+                'network_edges_sha256': net['edges_sha256'],
+                'network_licences': '; '.join(net['licences'].get('licences', [])),
+                'network_non_commercial': net['licences'].get('non_commercial'),
+                'network_no_redistribution': net['licences'].get('no_redistribution'),
+                'time_unit': 'min', 'value_type': 'linear_fc', 'weight_signs': WEIGHT_SIGNS['beta']}
     save_results_to_excel(gene_ids, tf_ids, final_alpha, final_beta, psite_labels_arr, expression_matrix,
                           predictions, result.fun, reg_map, filename=workbook, tf_sources=tf_sources,
                           prediction_transform=transform, kkt_report=kkt, method=result.method,
-                          prediction_check=pred_check)
+                          prediction_check=pred_check, time_points=c.time_points, genes=prepared.genes,
+                          entities=prepared.entities, metadata=metadata)
     if c.fit_analysis and c.plots:
         from tfopt.fitanalysis.helper import Plotter
         plotter = Plotter(workbook, out_dir)
@@ -566,7 +648,7 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     selected = int(getattr(result, 'start_id', -1))
     provenance = {
         'tfopt_version': __version__,
-        'git': _git_info(),
+        'git': git,
         'created_utc': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
         'python': platform.python_version(),
         'config': c.to_dict(),
@@ -574,8 +656,18 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
         'selected_start': selected,
         'selected': {'objective': float(result.fun), 'success': bool(result.success),
                      'accepted': bool(getattr(result, 'accepted', False)), 'method': result.method},
+        # input1, input3, input4: the tables the model read; *_source and ids: the files the user gave.
         'inputs': [{'name': n, 'path': str(p), 'sha256': _sha256(p), 'bytes': Path(p).stat().st_size}
-                   for n, p in (('input1', c.input1), ('input3', c.input3), ('input4', c.input4))],
+                   for n, p in (*model_inputs.items(), ('input1_source', c.input1), ('input3_source', c.input3),
+                                ('ids', c.ids)) if p is not None],
+        'network_provenance': net,
+        'identifiers': {'scheme': 'ptmweave',
+                        'unresolved': prepared.unresolved[prepared.unresolved['status'] != NO_REFERENCE]
+                        .to_dict(orient='records')},
+        'time': prepared.time,
+        'values': prepared.values,
+        'weight_signs': WEIGHT_SIGNS,
+        'genes': prepared.genes,
         'tf_sources': {k: sum(v == k for v in tf_sources.values()) for k in ('protein', 'mrna', 'first_site')},
         'negative_predictions': negative,
         'kkt': {'source': kkt.source, 'passed': kkt.passed, 'conditions': kkt.conditions.to_dict(orient='records')},

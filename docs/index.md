@@ -84,8 +84,8 @@ pixi install            # in a clone; `pip install tfopt` once a release is publ
 
 ## Use cases
 
-Each path below runs on the synthetic example that ships with TFOpt: `tfopt example <folder>` writes a `config.toml`
-and three small input files generated from a fixed seed (four TFs, four targets: a TF with a protein row and sites,
+Each path below runs on the synthetic example that ships with TFOpt: `tfopt example <folder>` writes a `config.toml`,
+two small data files and a network generated from a fixed seed (four TFs, four targets: a TF with a protein row and sites,
 one with a protein row only, one with sites but no protein row, whose mRNA is used, and one with no series, which is
 dropped). The targets are computed from known α and β, so a fit recovers them; the values are not biology. All three
 are run by the test suite exactly as shown here.
@@ -111,7 +111,7 @@ subcommand and option.
 
 ### 3. A complete script
 
-[`run_tfopt.py`](examples/run_tfopt.py) (download) fits three CSV files without a `config.toml`, writes the results,
+[`run_tfopt.py`](examples/run_tfopt.py) (download) fits two CSV files and a network without a `config.toml`, writes the results,
 the run bundle and the regulatory readout tables, and checks the bundle:
 
 ```python
@@ -120,11 +120,12 @@ the run bundle and the regulatory readout tables, and checks the bundle:
 
 ```bash
 python run_tfopt.py                                          # the synthetic example
-python run_tfopt.py --input1 input1.csv --input3 input3.csv --input4 input4.csv --out results \
-    --time-points 4 8 15 30 60 120 240 480 960 --ms-time-points 0 0.5 0.75 1 2 4 8 16 30 60 120 240 480 960
+python run_tfopt.py --input1 input1.csv --input3 input3.csv --network network --time-unit min \
+    --value-type linear_fc --out results
 ```
 
-With your own files the two time grids must be given: TFOpt has no built-in time grid.
+With your own files the time unit and the kind of value must be declared: TFOpt assumes neither. See
+[Inputs](Documentation/inputs.md).
 
 ### 4. The guided GUI
 

@@ -2,17 +2,15 @@ from tfopt import api
 from tfopt.bundle import check_bundle
 from tfopt.examples import write_example
 
-# 1. Inputs: the synthetic example (or your own config.toml / input1.csv / input3.csv / input4.csv)
+# 1. Inputs: the synthetic example (or your own config.toml / input1.csv / input3.csv / network folder)
 config_file = write_example("my-project")
 
-# 2. Configure: config.toml plus overrides (or build api.RunConfig(input1=..., input3=..., input4=..., results_dir=...,
-#    time_points=..., ms_time_points=...); the time grids have no default)
+# 2. Configure: config.toml plus overrides (or build api.RunConfig(input1=..., input3=..., network=..., results_dir=...,
+#    time_unit=..., value_type=...); the last two have no default)
 config = api.load_config(config_file, n_starts=4, prediction_transform="clip", plots=False)
 
 # 3. Check the inputs
-report = api.validate_inputs(config.input1, config.input3, config.input4, ms_time_points=config.ms_time_points,
-                             time_points=config.time_points, tf_protein_source=config.tf_protein_source,
-                             ms_alignment=config.ms_alignment)
+report = api.validate(config)
 print(report.checks[["check", "status", "count"]])
 if not report.ok:
     raise SystemExit("fix the inputs first")

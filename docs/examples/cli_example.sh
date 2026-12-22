@@ -1,4 +1,4 @@
-# Write the synthetic example project (config.toml, data/input1.csv, data/input3.csv, data/input4.csv)
+# Write the synthetic example project (config.toml, data/input1.csv, data/input3.csv, data/network)
 tfopt example my-project
 cd my-project
 

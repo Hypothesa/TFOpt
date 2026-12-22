@@ -29,44 +29,53 @@
 
     <section data-panel="inputs">
       <h1>1. Inputs</h1>
-      <p class="lead">Choose the three CSV files, and optionally a <code>config.toml</code> for the settings. They are
+      <p class="lead">Choose the two data files and the network, and optionally an id table and a <code>config.toml</code> for the settings. They are
         copied into the working folder (<code>inputs/</code>); nothing is read or written outside it.</p>
       <div class="actions"><button type="button" id="example">Use the example</button>
         <span class="hint">A small synthetic project (<code>tfopt example</code>): random values, for trying the app.</span></div>
       <div class="inputs spaced-top">
         <div class="card drop" id="drop-input1">
           <h2>input1: TF protein and sites</h2>
-          <span class="hint">Columns <code>GeneID, Psite, x1 …</code> on the MS grid: one row per TF protein (empty
+          <span class="hint">Columns <code>GeneID, Psite</code> and one column per time, named by it (<code>0, 0.5, 4</code>): one row per TF protein (empty
             Psite) or phosphosite (<code>S_</code>, <code>T_</code>, <code>Y_</code>).</span>
           <input type="file" accept=".csv,text/csv" data-role="input1" aria-label="input1 CSV">
           <span class="hint" data-status="input1"></span>
         </div>
         <div class="card drop" id="drop-input3">
           <h2>input3: mRNA</h2>
-          <span class="hint">Columns <code>GeneID, x1 …</code> on the RNA grid: the target genes, and the mRNA of a
+          <span class="hint">Columns <code>GeneID</code> and one column per time, named by it: the target genes, and the mRNA of a
             TF without a protein row.</span>
           <input type="file" accept=".csv,text/csv" data-role="input3" aria-label="input3 CSV">
           <span class="hint" data-status="input3"></span>
         </div>
-        <div class="card drop" id="drop-input4">
-          <h2>input4: regulation</h2>
-          <span class="hint">Columns <code>Source, Target</code>: one row per TF → target mRNA edge.</span>
-          <input type="file" accept=".csv,text/csv" data-role="input4" aria-label="input4 CSV">
-          <span class="hint" data-status="input4"></span>
+        <div class="card drop" id="drop-network">
+          <h2>Network: regulation</h2>
+          <span class="hint">A zipped ptmweave network folder (<code>ptmweave-network/1</code>); its
+            <code>tf-&gt;gene</code> edges are fitted. A former <code>input4.csv</code> is converted with
+            <code>tfopt convert-input4</code>.</span>
+          <input type="file" accept=".zip,application/zip" data-role="network" aria-label="network zip">
+          <span class="hint" data-status="network"></span>
+        </div>
+        <div class="card drop" id="drop-ids">
+          <h2>Id table (optional)</h2>
+          <span class="hint">Output of <code>ptmweave map --key key</code>, needed when <code>GeneID</code> holds gene
+            names instead of UniProt accessions (<code>tfopt ids-input</code> writes its input).</span>
+          <input type="file" accept=".csv,text/csv" data-role="ids" aria-label="id table CSV">
+          <span class="hint" data-status="ids"></span>
         </div>
         <div class="card drop" id="drop-config">
           <h2>config.toml (optional)</h2>
-          <span class="hint">Settings and time grids, read as <code>tfopt run --config</code> reads them; its paths
+          <span class="hint">Settings and declarations, read as <code>tfopt run --config</code> reads them; its paths
             are ignored.</span>
           <input type="file" accept=".toml" data-role="config" aria-label="config.toml">
           <span class="hint" data-status="config"></span>
         </div>
       </div>
       <div class="card">
-        <h2>Time grids (minutes) <span class="req" title="required">*</span></h2>
-        <p class="hint">TFOpt has no built-in time grid: give the time of each data column, comma-separated, or load
-          them from a <code>config.toml</code> or the example.</p>
-        <div class="grid-grids" id="grids"></div>
+        <h2>Declarations <span class="req" title="required">*</span></h2>
+        <p class="hint">Nothing is assumed about the data: name the unit of the time columns and the kind of value, or
+          load them from a <code>config.toml</code> or the example.</p>
+        <div class="grid-grids" id="declarations"></div>
       </div>
       <div id="inputs-msg"></div>
       <div class="actions"><button class="primary" type="button" id="to-validation" disabled>Check the inputs</button></div>
@@ -74,7 +83,7 @@
 
     <section data-panel="validation" hidden>
       <h1>2. Validation</h1>
-      <p class="lead">The same checks <code>tfopt validate</code> runs: columns, time grids, values, duplicates, TFs
+      <p class="lead">The same checks <code>tfopt validate</code> runs: declarations, time columns, ids, values, duplicates, TFs
         without a series and targets a run would drop.</p>
       <div class="card"><h2>Coverage</h2><div class="stats" id="coverage"></div></div>
       <div class="card"><h2>Checks</h2><div id="checks"></div></div>

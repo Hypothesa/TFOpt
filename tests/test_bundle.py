@@ -15,9 +15,11 @@ import pytest
 pa = pytest.importorskip("pyarrow")
 import pyarrow.parquet as pq  # noqa: E402
 
-from tfopt.bundle import CONTRACT_DIR, check_bundle, load_contract, make_bundle, validate_manifest  # noqa: E402
+from tfopt.bundle import (CONTRACT_DIR, SUPPORTED_SCHEMAS, check_bundle, load_contract, make_bundle,  # noqa: E402
+                          validate_manifest)
 
 ROOT = Path(__file__).resolve().parents[1]
+RNA = [5, 15, 30, 60, 90, 120, 180, 240, 360]  # the example's mRNA times
 DTYPE = {"string": "string", "int64": "int64", "float64": "double", "bool": "bool"}
 
 
@@ -56,12 +58,13 @@ def test_round_trip(results, tmp_path):
     rep = check_bundle(b)
     assert rep.ok, rep.errors
     m = _manifest(b)
-    assert m["bundle_schema"] == "1.0" and m["producer"]["tfopt_version"] and m["bundle_id"].startswith("tfopt-")
+    assert m["bundle_schema"] == "1.1" and m["producer"]["tfopt_version"] and m["bundle_id"].startswith("tfopt-")
     assert m["config"]["prediction_transform"] == "clip" and m["seeds"]["start_seed"] == 0
     assert m["seeds"]["base_seed"] == 123 and m["seeds"]["starts"] == [123, 124]
-    assert {i["name"]: i["sha256"] for i in m["inputs"]} == {"input1": _sha(cfg.input1), "input3": _sha(cfg.input3),
-                                                             "input4": _sha(cfg.input4)}
-    assert all(i["copied"] for i in m["inputs"]) and m["missing"] == [] and m["skipped"] == []
+    assert {i["name"]: i["sha256"] for i in m["inputs"]} == {
+        **{n: _sha(cfg.results_dir / "inputs" / f"{n}.csv") for n in ("input1", "input3", "input4")}}
+    assert {i["name"]: i["sha256"] for i in m["source_inputs"]} == {n: _sha(getattr(cfg, n)) for n in ("input1", "input3")}
+    assert all(i["copied"] for i in m["inputs"] + m["source_inputs"]) and m["missing"] == [] and m["skipped"] == []
     # the tables carry the workbook's numbers
     wb = pd.read_excel(cfg.workbook, sheet_name=None)
     edges = pd.read_parquet(b / "tables" / "edge_weights.parquet")
@@ -73,7 +76,7 @@ def test_round_trip(results, tmp_path):
     assert list(reg["source"]) == list(wb["Beta Values"]["Source"])
     assert set(reg.loc[reg["component"].isna(), "source"]) == {"protein", "mrna"}
     est = pd.read_parquet(b / "tables" / "estimated.parquet")
-    assert len(est) == 4 * len(cfg.time_points) and sorted(est["time"].unique()) == sorted(cfg.time_points)
+    assert len(est) == 4 * len(RNA) and sorted(est["time"].unique()) == RNA
     recon = pd.read_parquet(b / "tables" / "reconstruction.parquet")
     assert recon["reproduced"].all() and len(recon) == 4
     kkt = pd.read_parquet(b / "tables" / "kkt_conditions.parquet")
@@ -89,7 +92,7 @@ def test_round_trip(results, tmp_path):
     np.testing.assert_allclose(sel.loc[sel["parameter"] == "alpha", "value"].to_numpy(),
                                wb["Alpha Values"]["Value"].to_numpy(), atol=1e-12)
     series = pd.read_parquet(b / "resim" / "tf_series.parquet")
-    assert set(series["tf"]) == {"TFA", "TFB", "TFC"} and series["value"].notna().all()
+    assert set(series["tf"]) == {"Z9ZZT1", "Z9ZZT2", "Z9ZZT3"} and series["value"].notna().all()
 
 
 def test_zip_round_trip(results, tmp_path):
@@ -173,7 +176,8 @@ def test_absent_table_must_be_declared_missing(results, tmp_path):
 def test_wrong_column_is_detected(results, tmp_path):
     cfg, _ = results
     b = make_bundle(cfg.results_dir, out_dir=tmp_path / "run.tfopt")
-    edges = pq.read_table(b / "tables" / "edge_weights.parquet").rename_columns(["mrna", "kinase", "alpha"])
+    edges = pq.read_table(b / "tables" / "edge_weights.parquet")
+    edges = edges.rename_columns(["kinase" if c == "tf" else c for c in edges.column_names])
     _rewrite(b, "tables/edge_weights.parquet", edges)
     errors = check_bundle(b).errors
     assert errors == ["table edge_weights: column tf is missing"], errors
@@ -189,7 +193,7 @@ def test_wrong_column_is_detected(results, tmp_path):
 
 
 def test_manifest_schema_check():
-    contract = load_contract()
+    contract = load_contract("1.0")  # 1.0 is frozen and still checked; the minimal manifest is one
     good = json.loads((Path(__file__).parent / "data" / "bundle_manifest_minimal.json").read_text())
     assert validate_manifest(good, contract["manifest_schema"]) == []
     bad = dict(good)
@@ -201,17 +205,31 @@ def test_manifest_schema_check():
     assert any("input2" in e for e in errors)
 
 
+def test_a_1_0_reader_still_reads_a_1_1_bundle(results, tmp_path):
+    """A minor version only adds: tfopt-vis 0.1.0 checks a newer minor against its 1.0 contract with the version replaced."""
+    m = _manifest(make_bundle(results[0].results_dir, out_dir=tmp_path / "b.tfopt"))
+    old, new = load_contract("1.0"), load_contract("1.1")
+    assert validate_manifest(dict(m, bundle_schema="1.0"), old["manifest_schema"]) == []
+    for group in ("tables", "resim"):
+        for name, spec in old[group].items():
+            now = {c["name"]: c for c in new[group][name]["columns"]}
+            for col in spec["columns"]:
+                assert (now[col["name"]]["dtype"], now[col["name"]].get("nullable")) == (col["dtype"], col.get("nullable")), \
+                    (name, col["name"])
+
+
 def test_large_inputs_are_referenced_not_copied(results, tmp_path):
     cfg, _ = results
     b = make_bundle(cfg.results_dir, out_dir=tmp_path / "run.tfopt", max_input_bytes=10)
     m = _manifest(b)
-    assert all(i["copied"] is False and "path" not in i for i in m["inputs"])
+    assert all(i["copied"] is False and "path" not in i for i in m["inputs"] + m["source_inputs"])
     assert not (b / "provenance" / "inputs").exists()
-    assert {i["name"]: i["sha256"] for i in m["inputs"]}["input1"] == _sha(cfg.input1)
-    assert sum(w["code"] == "input_not_copied" for w in m["warnings"]) == 3
+    assert {i["name"]: i["sha256"] for i in m["inputs"]}["input1"] == \
+        _sha(cfg.results_dir / "inputs" / "input1.csv")
+    assert sum(w["code"] == "input_not_copied" for w in m["warnings"]) == 5
     rep = check_bundle(b)
     assert rep.ok, rep.errors
-    assert sum("referenced by sha256" in w for w in rep.warnings) == 3
+    assert sum("referenced by sha256" in w for w in rep.warnings) == 5
 
 
 def test_changed_inputs_leave_the_analyses_out(results, tmp_path):
@@ -233,9 +251,10 @@ def test_changed_inputs_leave_the_analyses_out(results, tmp_path):
 
 
 def test_published_contract_matches_the_packaged_one():
-    published = ROOT / "contracts" / "tfopt" / "1.0"
-    for name in ("manifest.schema.json", "tables.json"):
-        assert (published / name).read_text() == (CONTRACT_DIR / name).read_text(), name
+    for version in SUPPORTED_SCHEMAS:
+        for name in ("manifest.schema.json", "tables.json"):
+            assert (ROOT / "contracts" / "tfopt" / version / name).read_text() == \
+                (CONTRACT_DIR.parent / version / name).read_text(), (version, name)
 
 
 def test_reading_does_not_modify_results(results, tmp_path):

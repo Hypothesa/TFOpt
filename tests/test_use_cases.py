@@ -25,9 +25,9 @@ def test_example_project_is_generated_not_shipped(tmp_path):
     pkg = Path(tfopt.examples.__file__).parent
     assert not [p for p in pkg.rglob("*") if p.suffix in (".csv", ".xlsx", ".tsv")]
     paths = example_inputs(tmp_path / "gen")
-    assert all(p.is_file() for p in paths.values())
+    assert all(p.exists() for p in paths.values())
     cfg = write_example(tmp_path / "p")
-    assert cfg.name == "config.toml" and (tmp_path / "p" / "data" / "input4.csv").exists()
+    assert cfg.name == "config.toml" and (tmp_path / "p" / "data" / "network" / "manifest.json").exists()
     with pytest.raises(FileExistsError):
         write_example(tmp_path / "p")
 
@@ -67,9 +67,9 @@ def test_script_use_case(tmp_path):
     assert (tmp_path / "out" / "readout" / "regulatory_load.csv").exists()
 
 
-def test_script_use_case_requires_the_time_grids(tmp_path):
+def test_script_use_case_requires_the_declarations(tmp_path):
     paths = example_inputs(tmp_path / "in")
     r = subprocess.run([sys.executable, str(EXAMPLES / "run_tfopt.py"), "--input1", str(paths["input1"]),
-                        "--input3", str(paths["input3"]), "--input4", str(paths["input4"])],
+                        "--input3", str(paths["input3"]), "--network", str(paths["network"])],
                        cwd=tmp_path, env=_env(), capture_output=True, text=True, timeout=300)
-    assert r.returncode != 0 and "--time-points" in r.stderr
+    assert r.returncode != 0 and "--time-unit" in r.stderr

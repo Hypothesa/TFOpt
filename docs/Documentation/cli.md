@@ -9,8 +9,10 @@ command line, the library and the GUI give identical results.
 
 | Command | What it does | Library |
 |---|---|---|
-| `tfopt example FOLDER [--n-starts N]` | Writes the synthetic example project: `config.toml`, `data/input1.csv`, `data/input3.csv`, `data/input4.csv` (generated from a fixed seed) | `tfopt.examples.write_example` |
-| `tfopt validate [--config PATH] [--input1 F --input3 F --input4 F]` | Checks the inputs against the configured time grids (columns, values, duplicates, Psite labels, TFs without a series, targets a run drops, coverage); exit status 1 on an error | `tfopt.api.validate_inputs` |
+| `tfopt example FOLDER [--n-starts N]` | Writes the synthetic example project: `config.toml`, `data/input1.csv`, `data/input3.csv` and the network `data/network/` (generated from a fixed seed) | `tfopt.examples.write_example` |
+| `tfopt ids-input [--input1 F] [--input3 F] [--input4 F] [--out CSV]` | Writes the entity table for `ptmweave map --key key` | `tfopt.processing.ids.ids_input` |
+| `tfopt convert-input4 INPUT4 --out FOLDER [--ids CSV] [--licence TEXT] [--redistributable]` | Writes a former `input4.csv` as a ptmweave network folder; exit status 2 on an error | `tfopt.processing.ptmweave_net.convert_input4` |
+| `tfopt validate [--config PATH] [input options]` | Checks the declared inputs, ids and network (columns, times, values, duplicates, Psite labels, TFs without a series, targets a run drops, coverage); exit status 1 on an error | `tfopt.api.validate` |
 | `tfopt run [--config PATH] [overrides]` | Fits the model and writes the results folder and its run bundle; exit status 1 if the selected fit did not succeed | `tfopt.api.load_config`, `tfopt.api.run` |
 | `tfopt bundle RESULTS_DIR [--out DIR] [--zip] [--max-input-mb MB]` | Writes a run bundle from a results folder | `tfopt.bundle.make_bundle` |
 | `tfopt bundle --check BUNDLE` | Validates a bundle (folder or zip) against the contract and its hashes; exit status 1 if invalid | `tfopt.bundle.check_bundle` |
@@ -34,7 +36,11 @@ applies the options given on the command line:
 
 | Option | Overrides | Values |
 |---|---|---|
-| `--input1`, `--input3`, `--input4` | the input files | paths |
+| `--input1`, `--input3`, `--network`, `--ids` | the inputs | paths; see [Inputs](inputs.md) |
+| `--time-unit` | `time_unit` | `s`, `min`, `h`, or `input1=min,input3=h` |
+| `--value-type` | `value_type` | `linear_fc`, `log2_fc`, `intensity`, `log2_intensity`, or one per file as above |
+| `--baseline` | `baseline` | reference time of an intensity, in the file's unit |
+| `--input4` | refused | the error names `tfopt convert-input4` |
 | `--results-dir` | the results folder | path |
 | `--method` | `method` | `scipy-slsqp` (default) or an approximate JAXopt method: `lbfgsb`, `projected-gradient`, `non-negative`, `unconstrained`; see [Configuration](configuration.md) |
 | `--n-starts` | `n_starts` | integer |
@@ -49,12 +55,14 @@ applies the options given on the command line:
 | `--n-jobs` | parallel workers | integer (-1: all cores) |
 | `--no-plots`, `--no-fit-analysis`, `--no-report`, `--no-bundle` | skip the plots, the fit-analysis figures, the report and LaTeX tables, the run bundle | |
 
-The time grids (`time_points`, `ms_time_points`) have no command-line option and no default: they come from the
-configuration, and a configuration without them stops with an error.
+The times come from the names of the data columns. `time_unit` and `value_type` have no default: a run without them stops
+with an error (exit status 2).
 
 The results folder holds the workbook (`tfopt_results.xlsx`: Alpha Values, Beta Values, Residuals, Observed,
-Estimated, Optimization Results, KKT Diagnostics, KKT Multipliers, Prediction Check), `multistart_summary.csv`,
-`multistart_params.npz`, `diagnostics.json`, `run_config.json` (the resolved configuration, seeds, versions, git
+Estimated, Optimization Results, KKT Diagnostics, KKT Multipliers, Prediction Check, Entities,
+Metadata), `multistart_summary.csv`,
+`multistart_params.npz` (the weights of every start), `inputs/` (the tables the model read),
+`unresolved_entities.csv` (entities left out), `diagnostics.json`, `run_config.json` (the resolved configuration, seeds, versions, git
 commit and input sha256s), the plots, `report.html`, the logs, and `<results folder name>.tfopt.zip` (the
 [run bundle](bundle.md)).
 
@@ -80,7 +88,7 @@ from the workbook of an existing results folder.
 | `--workdir DIR` | `./tfopt-app` | Working folder: uploads, runs and their results stay inside it |
 | `--port N` | a free port | Port on 127.0.0.1 |
 | `--max-upload-mb MB` | 50 | Largest accepted upload |
-| `--config PATH` | `TFOPT_CONFIG`, or the clone's `config.toml` | Its settings (time grids included, not its paths) pre-fill the configuration |
+| `--config PATH` | `TFOPT_CONFIG`, or the clone's `config.toml` | Its settings (not its paths) pre-fill the configuration |
 | `--no-browser` | | Only print the URL |
 
 See [The TFOpt app](app.md).

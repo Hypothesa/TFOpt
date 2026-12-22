@@ -17,6 +17,10 @@ def save_results_to_excel(
         kkt_report=None,
         method=None,
         prediction_check=None,
+        time_points=None,
+        genes=None,
+        metadata=None,
+        entities=None,
 ):
     """
     Save the optimization results to an Excel file.
@@ -36,7 +40,21 @@ def save_results_to_excel(
             When given, the Beta sheet gets a "Source" column: that value on the TF-level row, "site" on site rows.
         prediction_check (DataFrame, optional): ``tfopt.local.utils.params.prediction_check``'s table; when given,
             it is the sheet "Prediction Check" and Optimization Results gains "Targets with a negative prediction".
+        time_points (list): RNA times in minutes; the time columns of Observed, Estimated and Residuals are named by
+            them (default: the configured grid).
+        genes (dict, optional): Accession -> gene symbol. When given, the identifiers are canonical ids: Alpha Values
+            gains target_id, source_id, target_gene and tf_gene, Beta Values source_id, site_id and tf_gene.
+        metadata (dict, optional): Provenance, written as the two-column sheet "Metadata" (key, value).
+        entities (DataFrame, optional): The entity table, written as the sheet "Entities".
     """
+    from tfopt.processing.prepare import entity_id
+    from tfopt.processing.timecols import format_time
+    if time_points is None:
+        from tfopt.local.config import constants
+        time_points = constants.TIME_POINTS
+    time_cols = [format_time(t) for t in time_points]
+    if len(time_cols) != np.shape(expression_matrix)[1]:
+        raise ValueError(f"{len(time_cols)} time points for {np.shape(expression_matrix)[1]} columns")
     # --- Alpha Values ---
     alpha_rows = []
     n_genes, n_reg = final_alpha.shape
@@ -57,17 +75,23 @@ def save_results_to_excel(
             beta_rows.append([tf, psite_labels_arr[i][j - 1], beta_vec[j], *([] if tf_sources is None else ["site"])])
     df_beta = pd.DataFrame(beta_rows, columns=["TF", "PSite", "Value", *([] if tf_sources is None else ["Source"])])
 
+    if genes is not None:
+        df_alpha = df_alpha.assign(target_id=df_alpha["mRNA"], source_id=df_alpha["TF"],
+                                   target_gene=df_alpha["mRNA"].map(genes), tf_gene=df_alpha["TF"].map(genes))
+        df_beta = df_beta.assign(source_id=df_beta["TF"], tf_gene=df_beta["TF"].map(genes),
+                                 site_id=[entity_id(tf, s) for tf, s in zip(df_beta["TF"], df_beta["PSite"])])
+
     # --- Residuals ---
     residuals = expression_matrix - predictions
-    df_residuals = pd.DataFrame(residuals, columns=[f"x{j + 1}" for j in range(residuals.shape[1])])
+    df_residuals = pd.DataFrame(residuals, columns=time_cols)
     df_residuals.insert(0, "mRNA", gene_ids)
 
     # --- Observed ---
-    df_observed = pd.DataFrame(expression_matrix, columns=[f"x{j + 1}" for j in range(expression_matrix.shape[1])])
+    df_observed = pd.DataFrame(expression_matrix, columns=time_cols)
     df_observed.insert(0, "mRNA", gene_ids)
 
     # --- Estimated ---
-    df_estimated = pd.DataFrame(predictions, columns=[f"x{j + 1}" for j in range(predictions.shape[1])])
+    df_estimated = pd.DataFrame(predictions, columns=time_cols)
     df_estimated.insert(0, "mRNA", gene_ids)
 
     # --- Optimization Results ---
@@ -95,6 +119,10 @@ def save_results_to_excel(
             kkt_report.multipliers.to_excel(writer, sheet_name="KKT Multipliers", index=False)
         if prediction_check is not None:
             prediction_check.to_excel(writer, sheet_name="Prediction Check", index=False)
+        if entities is not None:
+            entities.to_excel(writer, sheet_name="Entities", index=False)
+        if metadata is not None:
+            pd.DataFrame(metadata.items(), columns=["key", "value"]).to_excel(writer, sheet_name="Metadata", index=False)
 
 
 def export_to_ode_data_dir(out_file, ode_data_dir, enabled=False):
@@ -126,6 +154,7 @@ def export_multistart_results(results):
 
     Args:
         results (list): List of optimization results, each containing attributes like 'start_id', 'fun', 'success', etc.
+            ``rank`` is the position in this list (accepted starts first, then by objective): rank 1 is selected.
 
     Returns:
         None
@@ -147,10 +176,19 @@ def export_multistart_results(results):
             **{k: getattr(r, k, np.nan) for k in ("kkt_passed", "kkt_stationarity", "kkt_primal_feasibility",
                                                    "kkt_dual_feasibility", "kkt_complementary_slackness")},
             "seed": getattr(r, "seed", None),
+            "rank": len(rows) + 1,
         })
     return pd.DataFrame(rows)
 
-def save_multistart_solutions_npz(all_results, out_path):
+def workbook_order(reg_counts, n_reg, n_params):
+    """Positions of the parameter vector in workbook order: the Alpha Values rows, then the Beta Values rows (the
+    padding slots of mRNAs with fewer than ``n_reg`` TFs are left out)."""
+    n_alpha = len(reg_counts) * n_reg
+    return np.r_[[i * n_reg + j for i, n in enumerate(reg_counts) for j in range(n)],
+                 np.arange(n_alpha, n_params)].astype(int)
+
+
+def save_multistart_solutions_npz(all_results, out_path, order=None):
     """
     Saves multistart optimization solutions to a compressed .npz file format.
 
@@ -170,6 +208,9 @@ def save_multistart_solutions_npz(all_results, out_path):
         out_path: str or Path
             The file path where the compressed .npz file will be saved. The path
             will be converted into a pathlib Path object if it is not already one.
+        order: array of int, optional
+            ``workbook_order``'s positions. When given, the file also holds ``params``: every start's α and β in the
+            order of the workbook's rows (the layout PhosKinTime reads from a KinOpt run folder).
     """
     out_path = Path(out_path)
 
@@ -190,4 +231,5 @@ def save_multistart_solutions_npz(all_results, out_path):
         fun=fun,
         success=success,
         start_id=start_id,
+        **({} if order is None else {"params": X[:, order]}),
     )

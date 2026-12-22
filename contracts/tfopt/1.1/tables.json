@@ -1,0 +1,1292 @@
+{
+  "bundle_schema": "1.1",
+  "status": "STABLE",
+  "producer": "tfopt",
+  "tables": {
+    "edge_weights": {
+      "core": true,
+      "description": "Fitted TF weights α: one row per (mRNA, TF) edge used by the fit (the workbook's Alpha Values). α ∈ [0, 1] and Σ_TF α = 1 per mRNA.",
+      "columns": [
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": false,
+          "description": "target mRNA: UniProt accession of the encoded protein"
+        },
+        {
+          "name": "tf",
+          "dtype": "string",
+          "nullable": false,
+          "description": "transcription factor: UniProt accession"
+        },
+        {
+          "name": "alpha",
+          "dtype": "float64",
+          "nullable": false,
+          "description": "α of the edge"
+        },
+        {
+          "name": "target_id",
+          "dtype": "string",
+          "nullable": false,
+          "description": "canonical id of the target (= mrna)"
+        },
+        {
+          "name": "source_id",
+          "dtype": "string",
+          "nullable": false,
+          "description": "canonical id of the TF (= tf)"
+        },
+        {
+          "name": "target_gene",
+          "dtype": "string",
+          "nullable": true,
+          "description": "gene symbol of the target, for display only"
+        },
+        {
+          "name": "tf_gene",
+          "dtype": "string",
+          "nullable": true,
+          "description": "gene symbol of the TF, for display only"
+        },
+        {
+          "name": "network_sign",
+          "dtype": "int64",
+          "nullable": true,
+          "description": "sign of the network edge: +1 activating, -1 inhibiting, 0 unknown or sources that disagree; not used by the fit; null if the edge table is not available"
+        }
+      ]
+    },
+    "regulator_weights": {
+      "core": true,
+      "description": "Fitted TF-component weights β (the workbook's Beta Values): per TF one TF-level row (component null; its series is given by source) and one row per own phosphosite. Σ β = 1 per TF.",
+      "columns": [
+        {
+          "name": "tf",
+          "dtype": "string",
+          "nullable": false,
+          "description": "transcription factor: UniProt accession"
+        },
+        {
+          "name": "component",
+          "dtype": "string",
+          "nullable": true,
+          "description": "phosphosite of the TF; null = the TF-level term"
+        },
+        {
+          "name": "source",
+          "dtype": "string",
+          "nullable": true,
+          "description": "series behind the row: protein, mrna or first_site for the TF-level term, site for a phosphosite; null for workbooks without the Source column"
+        },
+        {
+          "name": "beta",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "lower",
+          "dtype": "float64",
+          "nullable": false,
+          "description": "lower bound of β"
+        },
+        {
+          "name": "upper",
+          "dtype": "float64",
+          "nullable": false,
+          "description": "upper bound of β"
+        },
+        {
+          "name": "source_id",
+          "dtype": "string",
+          "nullable": false,
+          "description": "canonical id of the TF (= tf)"
+        },
+        {
+          "name": "site_id",
+          "dtype": "string",
+          "nullable": true,
+          "description": "canonical id of the row: the TF's accession, or ACC-S-15-phospho for its phosphosite"
+        },
+        {
+          "name": "tf_gene",
+          "dtype": "string",
+          "nullable": true,
+          "description": "gene symbol of the TF, for display only"
+        }
+      ]
+    },
+    "observed": {
+      "core": true,
+      "description": "Observed mRNA series (the workbook's Observed sheet, input3 rows of the fitted targets), tidy.",
+      "columns": [
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": false,
+          "description": "target mRNA: UniProt accession of the encoded protein"
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false,
+          "unit": "min",
+          "description": "RNA time point (time_points)"
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "estimated": {
+      "core": true,
+      "description": "Estimated mRNA series of the selected start (prediction with the run's prediction_transform; the workbook's Estimated sheet), tidy.",
+      "columns": [
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": false,
+          "description": "target mRNA: UniProt accession of the encoded protein"
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false,
+          "unit": "min",
+          "description": "RNA time point (time_points)"
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "residuals": {
+      "core": true,
+      "description": "Residuals Observed − Estimated (the workbook's Residuals sheet), tidy.",
+      "columns": [
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": false,
+          "description": "target mRNA: UniProt accession of the encoded protein"
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false,
+          "unit": "min",
+          "description": "RNA time point (time_points)"
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "multistart": {
+      "core": true,
+      "description": "One row per start of the multistart.",
+      "columns": [
+        {
+          "name": "start",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "seed",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "objective",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "success",
+          "dtype": "bool",
+          "nullable": false,
+          "description": "the solver converged and the start is feasible"
+        },
+        {
+          "name": "residual",
+          "dtype": "float64",
+          "nullable": true,
+          "description": "constraint violation of the start (largest |Σα−1|, |Σβ−1| or bound violation)"
+        },
+        {
+          "name": "accepted",
+          "dtype": "bool",
+          "nullable": false,
+          "description": "success, residual <= acceptance_tol and the KKT verdict"
+        },
+        {
+          "name": "selected",
+          "dtype": "bool",
+          "nullable": false,
+          "description": "the start written to the workbook"
+        }
+      ]
+    },
+    "metrics": {
+      "core": true,
+      "description": "The workbook's Optimization Results sheet: one row per metric (numeric value or text, e.g. Prediction transform and Method).",
+      "columns": [
+        {
+          "name": "metric",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "text",
+          "dtype": "string",
+          "nullable": true
+        }
+      ]
+    },
+    "entities": {
+      "core": true,
+      "description": "Every input row the run used: its label in the user's file, its canonical id and its gene symbol. Rows left out are in manifest.identifiers.unresolved.",
+      "columns": [
+        {
+          "name": "table",
+          "dtype": "string",
+          "nullable": false,
+          "description": "input1 or input3"
+        },
+        {
+          "name": "input",
+          "dtype": "string",
+          "nullable": false,
+          "description": "GeneID and Psite as given"
+        },
+        {
+          "name": "id",
+          "dtype": "string",
+          "nullable": false,
+          "description": "canonical id (P04637, P04637-S-15-phospho)"
+        },
+        {
+          "name": "gene",
+          "dtype": "string",
+          "nullable": true,
+          "description": "gene symbol, for display only"
+        }
+      ]
+    },
+    "multistart_parameters": {
+      "core": false,
+      "description": "Every start's α and β (long format); index is the position in the parameter vector (arrays/multistart_params.npy). Padding α slots (mRNAs with fewer TFs than the widest one) are not listed.",
+      "columns": [
+        {
+          "name": "start",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "index",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "parameter",
+          "dtype": "string",
+          "nullable": false,
+          "description": "alpha or beta"
+        },
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": true,
+          "description": "target mRNA of α; null for β"
+        },
+        {
+          "name": "tf",
+          "dtype": "string",
+          "nullable": false,
+          "description": "transcription factor: UniProt accession"
+        },
+        {
+          "name": "component",
+          "dtype": "string",
+          "nullable": true,
+          "description": "β component; null for α and for a TF's TF-level term"
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "site_id",
+          "dtype": "string",
+          "nullable": true,
+          "description": "canonical id of the row: the TF's accession, or ACC-S-15-phospho for its phosphosite; null for α"
+        }
+      ]
+    },
+    "convergence": {
+      "core": false,
+      "description": "Convergence of each start (from the multistart summary).",
+      "columns": [
+        {
+          "name": "start",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "rank",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "objective",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "delta_from_best",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "success",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "constr_violation",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "runtime_s",
+          "dtype": "float64",
+          "nullable": true,
+          "unit": "s"
+        },
+        {
+          "name": "param_l2_norm",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "nit",
+          "dtype": "int64",
+          "nullable": true
+        },
+        {
+          "name": "final_error",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "feasible",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "kkt_passed",
+          "dtype": "bool",
+          "nullable": true
+        },
+        {
+          "name": "kkt_stationarity",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "kkt_primal_feasibility",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "kkt_dual_feasibility",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "kkt_complementary_slackness",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "constraint_checks": {
+      "core": false,
+      "description": "Constraint check of the selected start: |Σα−1| per mRNA, |Σβ−1| per TF, and α or β bound violations (tolerance: the run's feasibility_tol).",
+      "columns": [
+        {
+          "name": "check",
+          "dtype": "string",
+          "nullable": false,
+          "description": "alpha_sum, beta_sum, alpha_bound, beta_bound"
+        },
+        {
+          "name": "label",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "residual",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "tolerance",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "passed",
+          "dtype": "bool",
+          "nullable": false
+        }
+      ]
+    },
+    "kkt_conditions": {
+      "core": false,
+      "description": "KKT diagnostics of the selected start: one row per condition (stationarity, primal feasibility, dual feasibility, complementary slackness).",
+      "columns": [
+        {
+          "name": "condition",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "residual",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "tolerance",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "passed",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "source",
+          "dtype": "string",
+          "nullable": true,
+          "description": "multipliers from the solver or estimated"
+        }
+      ]
+    },
+    "kkt_multipliers": {
+      "core": false,
+      "description": "Lagrange multipliers: equality (one per sum-to-one constraint) and active lower/upper bounds.",
+      "columns": [
+        {
+          "name": "kind",
+          "dtype": "string",
+          "nullable": false,
+          "description": "equality, lower or upper"
+        },
+        {
+          "name": "index",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "label",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": false
+        }
+      ]
+    },
+    "prediction_check": {
+      "core": false,
+      "description": "Per target mRNA: the smallest summed prediction sum_k alpha_ik * activity_k(t) (before the prediction transform; with the default \"clip\" Estimated shows its negative values as 0) and the RNA time points where it is negative. An mRNA level cannot be negative, so a flagged target should be inspected (the workbook's Prediction Check sheet).",
+      "columns": [
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": false,
+          "description": "target mRNA: UniProt accession of the encoded protein"
+        },
+        {
+          "name": "min_prediction",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "negative_points",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "negative",
+          "dtype": "bool",
+          "nullable": false,
+          "description": "negative at any time point"
+        }
+      ]
+    },
+    "reconstruction": {
+      "core": false,
+      "description": "Check that Estimated is reproduced from input1/input3, α, β, the Beta Source column and the prediction transform.",
+      "columns": [
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": false,
+          "description": "target mRNA: UniProt accession of the encoded protein"
+        },
+        {
+          "name": "max_abs_error",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "tolerance",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "reproduced",
+          "dtype": "bool",
+          "nullable": false
+        }
+      ]
+    },
+    "tf_activity": {
+      "core": false,
+      "description": "TF activity a_TF(t) = β_TF,0 · X_TF(t) + Σ_s β_TF,s · S_TF,s(t) on the RNA grid; null if a required series is unavailable.",
+      "columns": [
+        {
+          "name": "tf",
+          "dtype": "string",
+          "nullable": false,
+          "description": "transcription factor: UniProt accession"
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false,
+          "unit": "min"
+        },
+        {
+          "name": "activity",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "contributions": {
+      "core": false,
+      "description": "Signed contribution α_i,TF · a_TF(t) of each TF to each mRNA (before the prediction transform).",
+      "columns": [
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": false,
+          "description": "target mRNA: UniProt accession of the encoded protein"
+        },
+        {
+          "name": "tf",
+          "dtype": "string",
+          "nullable": false,
+          "description": "transcription factor: UniProt accession"
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false,
+          "unit": "min"
+        },
+        {
+          "name": "contribution",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "regulatory_effect_summary": {
+      "core": false,
+      "description": "Per TF: protein (TF-level) and phosphosite parts of the activity, signed and absolute AUC and peak.",
+      "columns": [
+        {
+          "name": "tf",
+          "dtype": "string",
+          "nullable": false,
+          "description": "transcription factor: UniProt accession"
+        },
+        {
+          "name": "complete",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "n_phosphosites",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "n_missing_signals",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "protein_signed_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "phosphosite_signed_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "effective_signed_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "effective_absolute_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "effective_peak_abs",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "protein_phosphosite_components": {
+      "core": false,
+      "description": "Per TF component: β, the series used, signed and absolute AUC of β · series.",
+      "columns": [
+        {
+          "name": "tf",
+          "dtype": "string",
+          "nullable": false,
+          "description": "transcription factor: UniProt accession"
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true,
+          "description": "null = the TF-level term"
+        },
+        {
+          "name": "component",
+          "dtype": "string",
+          "nullable": false,
+          "description": "protein or phosphosite"
+        },
+        {
+          "name": "beta",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "has_signal",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "required_missing",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "source",
+          "dtype": "string",
+          "nullable": false,
+          "description": "where the series comes from"
+        },
+        {
+          "name": "signed_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "absolute_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "site_id",
+          "dtype": "string",
+          "nullable": true,
+          "description": "canonical id of the row: the TF's accession, or ACC-S-15-phospho for its phosphosite"
+        }
+      ]
+    },
+    "target_dominant_regulators": {
+      "core": false,
+      "description": "Per mRNA: reconstruction error and the dominant TF (largest share of integrated |contribution|) overall and per time window.",
+      "columns": [
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": false,
+          "description": "target mRNA: UniProt accession of the encoded protein"
+        },
+        {
+          "name": "complete",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "n_regulators",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "reconstruction_max_error",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "dominant_overall",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "dominant_overall_share",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "dominant_early",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "dominant_early_share",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "dominant_middle",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "dominant_middle_share",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "dominant_late",
+          "dtype": "string",
+          "nullable": true
+        },
+        {
+          "name": "dominant_late_share",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "regulatory_load": {
+      "core": false,
+      "description": "Per TF: number of targets, total, activating and suppressing contribution |AUC|, β at bounds and per-window load.",
+      "columns": [
+        {
+          "name": "tf",
+          "dtype": "string",
+          "nullable": false,
+          "description": "transcription factor: UniProt accession"
+        },
+        {
+          "name": "n_targets",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "n_complete_edges",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "complete",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "total_load_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "known_load_auc_abs",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "activating_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "suppressing_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "frac_beta_at_bound",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "absolute_auc_early",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "absolute_auc_middle",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "absolute_auc_late",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "knockout_effects": {
+      "core": false,
+      "description": "In-silico TF removal (fixed parameters, no refitting): one TF removed from one mRNA. delta_auc = baseline − knockout, after the prediction transform in both.",
+      "columns": [
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": false,
+          "description": "target mRNA: UniProt accession of the encoded protein"
+        },
+        {
+          "name": "tf",
+          "dtype": "string",
+          "nullable": false,
+          "description": "transcription factor: UniProt accession"
+        },
+        {
+          "name": "complete",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "renormalize_alpha",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "analysis",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "baseline_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "knockout_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "delta_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "delta_peak",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "peak_effect",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "edge_contributions": {
+      "core": false,
+      "description": "Per (mRNA, TF) edge: α and the signed, absolute, activating and suppressing AUC of its contribution, overall and per window.",
+      "columns": [
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": false,
+          "description": "target mRNA: UniProt accession of the encoded protein"
+        },
+        {
+          "name": "tf",
+          "dtype": "string",
+          "nullable": false,
+          "description": "transcription factor: UniProt accession"
+        },
+        {
+          "name": "alpha",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "complete",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "signed_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "absolute_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "activating_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "suppressing_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "absolute_auc_early",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "signed_auc_early",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "absolute_auc_middle",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "signed_auc_middle",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "absolute_auc_late",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "signed_auc_late",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "beta_bound_pressure": {
+      "core": false,
+      "description": "Per β: at or outside the bounds.",
+      "columns": [
+        {
+          "name": "tf",
+          "dtype": "string",
+          "nullable": false,
+          "description": "transcription factor: UniProt accession"
+        },
+        {
+          "name": "psite",
+          "dtype": "string",
+          "nullable": true,
+          "description": "null = the TF-level term"
+        },
+        {
+          "name": "beta",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "at_bound",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "outside_bounds",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "site_id",
+          "dtype": "string",
+          "nullable": true,
+          "description": "canonical id of the row: the TF's accession, or ACC-S-15-phospho for its phosphosite"
+        }
+      ]
+    },
+    "alpha_summary": {
+      "core": false,
+      "description": "Per mRNA: number of TFs, Σα, zero α and largest α.",
+      "columns": [
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": false,
+          "description": "target mRNA: UniProt accession of the encoded protein"
+        },
+        {
+          "name": "n_regulators",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "alpha_sum",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "n_zero_alpha",
+          "dtype": "int64",
+          "nullable": false
+        },
+        {
+          "name": "alpha_max",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "fit_quality": {
+      "core": false,
+      "description": "Per mRNA: MSE, RMSE, MAE and observed and estimated AUC.",
+      "columns": [
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": false,
+          "description": "target mRNA: UniProt accession of the encoded protein"
+        },
+        {
+          "name": "complete_fit_curve",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "mse",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "rmse",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "mae",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "observed_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "estimated_auc",
+          "dtype": "float64",
+          "nullable": true
+        }
+      ]
+    },
+    "network_edges": {
+      "core": false,
+      "description": "TF → mRNA network edges with α, signed contribution AUC, removal effect, sign and drawing weight (the former network views; sign from the signed contribution, weight |signed_auc|, else |α|).",
+      "columns": [
+        {
+          "name": "tf",
+          "dtype": "string",
+          "nullable": false,
+          "description": "transcription factor: UniProt accession"
+        },
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": false,
+          "description": "target mRNA: UniProt accession of the encoded protein"
+        },
+        {
+          "name": "alpha",
+          "dtype": "float64",
+          "nullable": false
+        },
+        {
+          "name": "signed_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "delta_auc",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "sign",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "weight",
+          "dtype": "float64",
+          "nullable": false
+        }
+      ]
+    },
+    "network_nodes": {
+      "core": false,
+      "description": "Network nodes (TFs and mRNAs) with degree.",
+      "columns": [
+        {
+          "name": "node",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "kind",
+          "dtype": "string",
+          "nullable": false,
+          "description": "TF or mRNA"
+        },
+        {
+          "name": "label",
+          "dtype": "string",
+          "nullable": false
+        },
+        {
+          "name": "degree",
+          "dtype": "int64",
+          "nullable": false
+        }
+      ]
+    },
+    "curve_similarity": {
+      "core": false,
+      "description": "Discrete Fréchet distance between observed and estimated series per mRNA (time normalised to [0, 1]).",
+      "columns": [
+        {
+          "name": "mrna",
+          "dtype": "string",
+          "nullable": false,
+          "description": "target mRNA: UniProt accession of the encoded protein"
+        },
+        {
+          "name": "valid",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "has_missing_values",
+          "dtype": "bool",
+          "nullable": false
+        },
+        {
+          "name": "frechet",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "frechet_rank",
+          "dtype": "int64",
+          "nullable": true
+        }
+      ]
+    }
+  },
+  "resim": {
+    "tf_series": {
+      "description": "The series of every TF component the model used, on the RNA grid (input1 aligned by time, or input3 mRNA, as the Beta Source column says): X_TF(t) and S_TF,s(t).",
+      "columns": [
+        {
+          "name": "tf",
+          "dtype": "string",
+          "nullable": false,
+          "description": "transcription factor: UniProt accession"
+        },
+        {
+          "name": "component",
+          "dtype": "string",
+          "nullable": true,
+          "description": "null = the TF-level term"
+        },
+        {
+          "name": "source",
+          "dtype": "string",
+          "nullable": true,
+          "description": "where the series comes from: input1 protein, input1 phosphosite, input3 mRNA fallback or input1 first phosphosite (legacy_first_site); null if unavailable"
+        },
+        {
+          "name": "time",
+          "dtype": "float64",
+          "nullable": false,
+          "unit": "min"
+        },
+        {
+          "name": "value",
+          "dtype": "float64",
+          "nullable": true
+        },
+        {
+          "name": "site_id",
+          "dtype": "string",
+          "nullable": true,
+          "description": "canonical id of the row: the TF's accession, or ACC-S-15-phospho for its phosphosite"
+        }
+      ]
+    }
+  },
+  "arrays": {
+    "multistart_params": {
+      "description": "Parameter vectors of all starts, shape (start, parameter), ordered by start; parameter order: α per mRNA (Observed order) and TF slot, padded to the widest mRNA, then β per TF (TF-level term, then its sites), as multistart_parameters.index.",
+      "dtype": "float64",
+      "axes": [
+        "start",
+        "parameter"
+      ]
+    }
+  },
+  "dtypes": {
+    "string": "UTF-8 string",
+    "int64": "64-bit integer",
+    "float64": "IEEE double",
+    "bool": "boolean"
+  },
+  "rules": [
+    "Tables are Parquet files under tables/<table>.parquet; resim tables under resim/<name>.parquet.",
+    "Arrays are NumPy .npy files under arrays/<name>.npy.",
+    "Null means missing; producers must not write 0 or NaN-as-0 for missing values.",
+    "Unknown extra columns are allowed within a minor version; removing or retyping a column needs a major version.",
+    "Every file of the bundle is listed in manifest.json with its sha256 and size; unlisted files are errors.",
+    "Identifiers are ptmweave's: a protein (and its gene) is a UniProt accession, a site ACC-RES-POS-ptm. Gene symbols are for display only and are never a join key.",
+    "Negative beta values are kept in every start; manifest.weight_signs says what the signs mean.",
+    "A network that may not be redistributed is referenced by sha256 (network_provenance.storage reference); neither its files nor input4 are copied.",
+    "provenance/General/multistart_params.npz holds every start's weights as params (rows: starts, columns: the workbook's Alpha Values rows, then its Beta Values rows) with start_id; multistart_summary.csv beside it has rank.",
+    "Core tables are always present; any other table may be absent only if listed in manifest.missing."
+  ]
+}

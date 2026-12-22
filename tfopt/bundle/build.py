@@ -3,7 +3,7 @@
 A run bundle follows phoskintime-vis's bundle conventions: a folder ``<run>.tfopt/`` (optionally zipped to
 ``<run>.tfopt.zip``) with ``manifest.json`` at the root and the files under ``provenance/``, ``tables/`` (Parquet),
 ``arrays/`` (``.npy``) and ``resim/``. The tables and their columns are defined by the contract
-``contracts/tfopt/1.0/tables.json``; every table is written with the contract's dtypes, and null means missing
+``contracts/tfopt/1.1/tables.json``; every table is written with the contract's dtypes, and null means missing
 (never 0). TFOpt's model: mRNA_i(t) = transform(Σ_TF α_i,TF · (β_TF,0 · X_TF(t) + Σ_s β_TF,s · S_TF,s(t))).
 """
 from __future__ import annotations
@@ -25,6 +25,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from tfopt.bundle.contract import BUNDLE_SCHEMA, load_contract
+from tfopt.processing.prepare import entity_id
+from tfopt.processing.timecols import parse_time_header
 
 #: TFOpt has no archival DOI yet (CITATION.cff); the manifest records null.
 TFOPT_DOI = None
@@ -78,6 +80,15 @@ def _site(value):
     return str(value).strip()
 
 
+def _network_signs(run_config) -> dict:
+    """(TF, target) → sign of the network edge, from the edge table the run read; {} if it is gone or changed."""
+    path = _verified_inputs(run_config).get("input4")
+    if path is None:
+        return {}
+    edges = pd.read_csv(path)
+    return {(a, b): int(s) for a, b, s in edges[["Source", "Target", "Sign"]].itertuples(index=False)}
+
+
 def _transform(values, transform):
     from tfopt.fitanalysis.regulatory import _transform as regulatory_transform
     return regulatory_transform(values, transform)
@@ -86,9 +97,9 @@ def _transform(values, transform):
 # --------------------------------------------------------------------------------------------- tables
 
 def _tidy_series(sheet: pd.DataFrame, time_points) -> pd.DataFrame:
-    cols = [c for c in sheet.columns if str(c).startswith("x")]
-    if len(cols) != len(time_points):
-        raise ValueError(f"the workbook has {len(cols)} time columns, the run's RNA grid {len(time_points)}")
+    cols = list(sheet.columns[1:])
+    if [parse_time_header(c) for c in cols] != list(time_points):
+        raise ValueError(f"the workbook's time columns {cols} are not the run's RNA times {time_points}")
     out = sheet.rename(columns={sheet.columns[0]: "mrna"})
     out = out.melt(id_vars=["mrna"], value_vars=cols, var_name="col", value_name="value")
     out["time"] = out["col"].map({c: float(time_points[i]) for i, c in enumerate(cols)})
@@ -178,6 +189,7 @@ def _signal_tables(run_config, results_dir, inputs) -> tuple[dict, pd.DataFrame]
                 series_rows.append((tf, _site(site), source.get((tf, site)), float(t), v))
         activity[tf] = total if complete else np.full(len(times), np.nan)
     tf_series = pd.DataFrame(series_rows, columns=["tf", "component", "source", "time", "value"])
+    tf_series["site_id"] = [entity_id(tf, s) for tf, s in zip(tf_series["tf"], tf_series["component"])]
     t = {"tf_activity": pd.DataFrame([(tf, float(tm), v) for tf, a in activity.items() for tm, v in zip(times, a)],
                                      columns=["tf", "time", "activity"])}
     contrib_rows, recon_rows = [], []
@@ -234,6 +246,9 @@ def build_tables(results_dir) -> tuple[dict, dict]:
     if not rc_path.exists():
         raise FileNotFoundError(f"{rc_path} is missing: bundles need a run written by tfopt.api.run or tfopt run")
     run_config = json.loads(rc_path.read_text())
+    if "network_provenance" not in run_config:
+        raise ValueError(f"{rc_path} records no network, time and value declarations: the run was written by TFOpt 0.2 or "
+                         "earlier. Write its bundle with that version")
     cfg = run_config["config"]
     workbook = _find(results_dir, cfg.get("out_file", "tfopt_results.xlsx"))
     if workbook is None:
@@ -248,10 +263,18 @@ def build_tables(results_dir) -> tuple[dict, dict]:
     observed, estimated = sheets["Observed"], sheets["Estimated"]
 
     t = {}
-    t["edge_weights"] = pd.DataFrame({"mrna": alpha["mRNA"], "tf": alpha["TF"], "alpha": alpha["Value"]})
+    sign = _network_signs(run_config)
+    t["edge_weights"] = pd.DataFrame({
+        "mrna": alpha["mRNA"], "tf": alpha["TF"], "alpha": alpha["Value"], "target_id": alpha["target_id"],
+        "source_id": alpha["source_id"], "target_gene": alpha["target_gene"], "tf_gene": alpha["tf_gene"],
+        "network_sign": [sign.get((tf, m)) for tf, m in zip(alpha["TF"], alpha["mRNA"])]})
+    entities = sheets["Entities"]
+    t["entities"] = pd.DataFrame({c: entities[c] for c in ("table", "input", "id", "gene")})
     t["regulator_weights"] = pd.DataFrame({"tf": beta["TF"], "component": beta["PSite"].map(_site),
                                            "source": beta["Source"] if "Source" in beta else None,
-                                           "beta": beta["Value"], "lower": lower, "upper": upper})
+                                           "beta": beta["Value"], "lower": lower, "upper": upper,
+                                           "source_id": beta["source_id"], "site_id": beta["site_id"],
+                                           "tf_gene": beta["tf_gene"]})
     t["observed"] = _tidy_series(observed, tp)
     t["estimated"] = _tidy_series(estimated, tp)
     t["residuals"] = _tidy_series(sheets["Residuals"], tp)
@@ -293,6 +316,9 @@ def build_tables(results_dir) -> tuple[dict, dict]:
                 for sid, x in zip(start_ids, params) for idx, kind, g, tf, comp in label_rows]
         t["multistart_parameters"] = pd.DataFrame(rows, columns=["start", "index", "parameter", "mrna", "tf",
                                                                  "component", "value"])
+        t["multistart_parameters"]["site_id"] = [
+            entity_id(tf, comp) if kind == "beta" else None
+            for kind, tf, comp in t["multistart_parameters"][["parameter", "tf", "component"]].itertuples(index=False)]
         if selected in set(start_ids.tolist()):
             x = params[list(start_ids).index(selected)]
             wb_values = np.r_[alpha["Value"].to_numpy(float), beta["Value"].to_numpy(float)]
@@ -401,6 +427,43 @@ def _typed_table(name: str, df: pd.DataFrame, spec: dict) -> pa.Table:
     return pa.Table.from_arrays(arrays, schema=pa.schema(fields))
 
 
+_INPUT_TEXT = {"input1": "TF series the model read: accessions, minutes, linear fold changes",
+               "input3": "mRNA series the model read: accessions, minutes, linear fold changes",
+               "input4": "TF -> target edges taken from the network, with the sign of each edge",
+               "input1_source": "input1 as given by the user", "input3_source": "input3 as given by the user",
+               "ids": "id table (ptmweave map --key) as given by the user"}
+
+
+def _write_starts(folder: Path, results_dir: Path, ctx, missing) -> None:
+    """The fits of every start in the run-folder layout PhosKinTime reads (``General/multistart_params.npz`` with
+    ``params`` in workbook order and ``start_id``, and ``General/multistart_summary.csv`` with ``rank``)."""
+    files = [_find(results_dir, name) for name in ("multistart_params.npz", "multistart_summary.csv")]
+    if None in files or "params" not in np.load(files[0]):
+        missing.append({"item": "provenance/General", "reason": "the results folder has no per-start weights in "
+                                                                "workbook order"})
+        return
+    folder.mkdir()
+    for path in files:
+        shutil.copy2(path, folder / path.name)
+
+
+def _copy_network(folder: Path, rc, warnings) -> dict:
+    """The network's provenance record; its files are copied if the licence allows it and they are unchanged."""
+    record = dict(rc["network_provenance"], storage="reference", manifest=None)
+    if record["licences"].get("no_redistribution"):
+        return record
+    source = Path(rc["config"]["network"])
+    files = record["files_sha256"]
+    if not all((source / name).is_file() and _sha256(source / name) == digest for name, digest in files.items()):
+        warnings.append({"code": "network_not_copied",
+                         "message": "the network is not available or changed since the run; referenced by sha256"})
+        return record
+    folder.mkdir()
+    for name in files:
+        shutil.copy2(source / name, folder / name)
+    return {**record, "storage": "copy", "manifest": "provenance/network/manifest.json"}
+
+
 def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MAX_INPUT_BYTES) -> Path:
     """Write a run bundle for a results folder (the folder's own files are not changed).
 
@@ -451,11 +514,23 @@ def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MA
                 shutil.copy2(log, prov / "logs" / log.name)
         else:
             missing.append({"item": "logs", "reason": "no log files in the results folder"})
-        inputs = []
+        _write_starts(prov / "General", results_dir, ctx, missing)
+        network = _copy_network(prov / "network", rc, warnings)
+        by_reference = bool(network["licences"].get("no_redistribution"))
+        if by_reference:
+            warnings.append({"code": "network_by_reference",
+                             "message": "the network's licence allows no redistribution (or its terms are unknown): its "
+                                        "files and the edge table are referenced by sha256, not copied. The weight tables "
+                                        "still name the TF -> target pairs of the fit; check the terms before sharing"})
+        inputs, source_inputs = [], []
         for item in rc["inputs"]:
             src = Path(item["path"])
-            entry = {"name": item["name"], "sha256": item["sha256"], "bytes": int(item["bytes"]),
-                     "description": f"{item['name']}.csv as used by the run", "copied": False}
+            given = item["name"].endswith("_source") or item["name"] == "ids"   # the user's file, not the model's table
+            entry = {"name": item["name"].removesuffix("_source"), "sha256": item["sha256"], "bytes": int(item["bytes"]),
+                     "description": _INPUT_TEXT[item["name"]], "copied": False}
+            if by_reference and item["name"] == "input4":
+                inputs.append(entry)
+                continue
             if src.exists() and _sha256(src) == item["sha256"] and src.stat().st_size <= max_input_bytes:
                 (prov / "inputs").mkdir(exist_ok=True)
                 shutil.copy2(src, prov / "inputs" / f"{item['name']}.csv")
@@ -466,7 +541,7 @@ def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MA
                           else "not available or changed since the run")
                 warnings.append({"code": "input_not_copied",
                                  "message": f"{item['name']} {reason}; referenced by sha256"})
-            inputs.append(entry)
+            (source_inputs if given else inputs).append(entry)
         for p in sorted(prov.rglob("*")):
             if p.is_file():
                 record(p, "provenance")
@@ -544,7 +619,12 @@ def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MA
                       "base_seed": int(rc["config"]["seed"]),
                       "starts": [int(s) for s in seeds.get("multistart", [])]},
             "selected_start": int(rc["selected_start"]),
-            "inputs": inputs,
+            "network_provenance": network,
+            "identifiers": rc["identifiers"],
+            "time": rc["time"],
+            "values": rc["values"],
+            "weight_signs": rc["weight_signs"],
+            "inputs": inputs, "source_inputs": source_inputs,
             "files": sorted(files, key=lambda f: f["path"]),
             "missing": missing,
             "skipped": skipped,

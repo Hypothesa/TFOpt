@@ -1,6 +1,6 @@
 # The TFOpt app
 
-`tfopt-app` is a guided GUI in the browser: it takes you from three CSV files to the fitted α and β, their checks and
+`tfopt-app` is a guided GUI in the browser: it takes you from two data files and a network to the fitted α and β, their checks and
 the run bundle, one step at a time. It calls the same library functions as the command line (`tfopt.api`), so a run
 in the app gives the same results as `tfopt run` with the same settings. It mirrors KinOpt's `kinopt-app`, with
 TFOpt's inputs, settings and outputs.
@@ -23,41 +23,39 @@ only prints it). Stop the app with Ctrl+C (a running fit is cancelled).
 - **Uploads:** only `.csv` for the three inputs and `.toml` for the optional configuration, at most 50 MB each
   (`--max-upload-mb`).
 - **Settings from a configuration** (`--config config.toml`; by default `TFOPT_CONFIG`, or in a clone the
-  repository's `config.toml`): its settings, the time grids included, pre-fill the configuration step and are used for
-  every setting you leave unchanged. Its paths are not used. Without one, enter the time grids.
+  repository's `config.toml`): its settings pre-fill the configuration step and are used for every setting you leave
+  unchanged. Its paths are not used.
 
 ## 1. Inputs
 
-Choose the three inputs, or click **Use the example** (the synthetic project of `tfopt example`: random values that
-show every case of the model, for trying the app):
+Choose the inputs, or click **Use the example** (the synthetic project of `tfopt example`: random values that show every
+case of the model, for trying the app):
 
-| File | Columns | Content |
-|---|---|---|
-| input1 | `GeneID, Psite, x1 …` | TF protein rows (empty `Psite`) and phosphosites (`S_`, `T_`, `Y_`) on the MS grid |
-| input3 | `GeneID, x1 …` | mRNA on the RNA grid: the targets, and the mRNA of a TF without a protein row |
-| input4 | `Source, Target` | TF → target mRNA edges |
+| File | Content |
+|---|---|
+| input1 (CSV) | TF protein rows (empty `Psite`) and phosphosites (`S_`, `T_`, `Y_`); time columns named by their time |
+| input3 (CSV) | mRNA: the targets, and the mRNA of a TF without a protein row |
+| network (zip) | A ptmweave network folder, zipped; its `tf->gene` edges are fitted |
+| ids (CSV, optional) | Output of `ptmweave map --key key`, when `GeneID` holds names |
 
-The files are copied to `inputs/input1.csv`, `inputs/input3.csv` and `inputs/input4.csv` in the working folder;
-files already there are offered again when the app restarts.
+The files are copied to `inputs/` in the working folder; files already there are offered again when the app restarts.
 
-**Time grids.** TFOpt has no built-in time grid. Give the MS grid (one time in minutes per input1 column) and the RNA
-grid (one per input3 column), comma-separated, or upload a `config.toml`: its `[tfopt]` and `[tfopt.modes.local]`
-settings, time grids included, are read with `tfopt.api.load_config`, as `tfopt run --config` reads them (keys it
-does not set get the same values as on the command line); its paths are ignored. A config.toml without both grids is
-refused. The example sets both grids.
+**Declarations.** Give the time unit and the kind of value of the files, and the reference time for an intensity. Nothing
+is assumed: validation stops without them. See [Inputs](inputs.md). An uploaded `config.toml` supplies its settings and
+declarations; its paths are ignored.
 
 ## 2. Validation
 
-The checks of `tfopt validate`: required columns, time columns against the two grids, numeric and finite values,
-duplicated input1 rows, input1 `Psite` labels, duplicated input3 rows, empty identifiers in input4, TFs without any
+The checks of `tfopt validate`: required columns, time columns and declarations, ids, the network, numeric and finite values,
+duplicated input1 rows, input1 `Psite` labels, duplicated input3 rows, unresolved entities, TFs without any
 series (excluded with their edges), targets a run would drop, and the coverage: targets to fit, TFs by the source of
 their base series (protein row, mRNA or first site) and the edges used. The edges and targets a run would drop are
-listed. An error must be fixed (in the files or the grids) before the run can be configured.
+listed. An error must be fixed (in the files or the declarations) before the run can be configured.
 
 ## 3. Configuration
 
 The settings start at the defaults of `tfopt.api.RunConfig`, replaced by those of an uploaded config.toml or of the
-example (**Reset** returns to these). The main ones are shown first: the two time grids (required), solver, number of
+example (**Reset** returns to these). The main ones are shown first: solver, number of
 starts, loss (0 MSE, 1 MAE, 2 soft L1, 3 Cauchy, 4 arctan, 5 elastic net, 6 Tikhonov), prediction transform, the
 bounds of β and the TF protein source. The rest are under **Advanced options**: MS alignment, jitter, seeds and share
 of uniform starts of the multistart, iteration cap and tolerance, parallel workers and threads, the feasibility and

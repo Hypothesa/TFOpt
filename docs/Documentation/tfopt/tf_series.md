@@ -44,8 +44,8 @@ simulated TF protein drives transcription. The TF's own mRNA is only a fallback 
 | key | values | meaning |
 |---|---|---|
 | `tf_protein_source` | `protein_then_mrna` (default), `mrna`, `legacy_first_site` | how $X_i$ is chosen; `legacy_first_site` reproduces the shipped behaviour and is for control runs only |
-| `ms_time_points` | required (no default); 14 MS times for the shipped data | times (min) of input1's columns |
-| `time_points` | required (no default); 9 RNA times for the shipped data | times (min) of input3's columns, which are the fit times |
+| `ms_time_points` | the times input1's columns name | optional check (min) |
+| `time_points` | the times input3's columns name (the fit times) | optional check (min) |
 | `ms_alignment` | `by_time` (default), `legacy_position` | how input1 series are taken at the RNA times |
 
 The Beta Values sheet has a `Source` column. On each TF-level row (empty PSite) it gives the series that β multiplies

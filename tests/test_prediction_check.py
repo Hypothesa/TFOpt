@@ -33,7 +33,7 @@ def test_run_reports_the_check(tmp_path):
     res = api.read_results(c.results_dir)
     check = res.sheets['Prediction Check']
     assert list(check.columns) == ['mRNA', 'min_prediction', 'negative_points', 'negative']
-    assert sorted(check['mRNA']) == ['G1', 'G2', 'G3', 'G4']
+    assert sorted(check['mRNA']) == ['Z9ZZG1', 'Z9ZZG2', 'Z9ZZG3', 'Z9ZZG4']
     metrics = res.sheets['Optimization Results'].set_index('Metric').Value
     flagged = int(check['negative'].sum())
     assert int(metrics['Targets with a negative prediction']) == flagged

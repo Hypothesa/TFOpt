@@ -40,7 +40,7 @@ class Plotter:
         self.df = pd.read_excel(self.filepath, sheet_name='Residuals', index_col=0)
         self.df_obs = pd.read_excel(self.filepath, sheet_name='Observed', index_col=0)
         self.df_est = pd.read_excel(self.filepath, sheet_name='Estimated', index_col=0)
-        self.df_alpha = pd.read_excel(self.filepath, sheet_name='Alpha Values', index_col=(0, 1))
+        self.df_alpha = pd.read_excel(self.filepath, sheet_name='Alpha Values', index_col=(0, 1))[['Value']]
         self.df_beta = pd.read_excel(self.filepath, sheet_name='Beta Values')
 
     def plot_alpha_distribution(self):
@@ -139,10 +139,9 @@ class Plotter:
         """
         plt.figure(figsize=(12, 12))
         abs_df = self.df.abs()
-        # Use fixed x tick labels as given in the original code
         sns.heatmap(
             abs_df,
-            xticklabels=['x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8', 'x9'],
+            xticklabels=[str(c) for c in abs_df.columns],
             yticklabels=abs_df.index,
             cmap='viridis'
         )
@@ -233,8 +232,8 @@ class Plotter:
         """
 
         # Normalize observed and estimated values
-        normalized_obs = self.df_obs.loc[:, 'x1':'x9'].div(self.df_obs.loc[:, 'x1':'x9'].sum(axis=1), axis=0)
-        normalized_est = self.df_est.loc[:, 'x1':'x9'].div(self.df_est.loc[:, 'x1':'x9'].sum(axis=1), axis=0)
+        normalized_obs = self.df_obs.div(self.df_obs.sum(axis=1), axis=0)
+        normalized_est = self.df_est.div(self.df_est.sum(axis=1), axis=0)
         # Calculate KLD for each mRNA
         kld = normalized_obs.apply(lambda row: entropy(row, normalized_est.loc[row.name]), axis=1)
         # Create a DataFrame for KLD values

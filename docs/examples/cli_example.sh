@@ -1,17 +1,17 @@
-# Write the synthetic example project (config.toml, data/input1.csv, data/input3.csv, data/input4.csv)
-tfopt example my-project
-cd my-project
+# Write the synthetic example study: one folder with data.xlsx, network/ and a tfopt.toml for the settings
+tfopt example my_study
 
-# Check the inputs against the configured time grids, then fit (64 starts by default; the example's config.toml uses 4)
-tfopt validate --config config.toml
-tfopt run --config config.toml --prediction-transform clip
+# Check the folder, then fit (64 starts by default; the example's tfopt.toml uses 4)
+tfopt validate my_study
+tfopt run my_study --prediction-transform clip
 
-# The same fit with tfopt-local (its options use underscores, as in earlier versions)
-tfopt-local --config config.toml --prediction_transform clip
+# Separate files as in earlier versions, with tfopt-local (its options use underscores)
+tfopt example my-project --separate-files
+tfopt-local --config my-project/config.toml --prediction_transform clip
 
-# Every run writes a run bundle; check it against the contract and its hashes
-tfopt bundle --check results/results.tfopt.zip
+# The results are in my_study/results_tfopt, with a run bundle; check it against the contract and its hashes
+tfopt bundle --check my_study/results_tfopt/results_tfopt.tfopt.zip
 
 # Regulatory readout tables and curve similarity as CSV
-tfopt readout results --out results/readout
-tfopt similarity results --out results/curve_similarity.csv
+tfopt readout my_study/results_tfopt
+tfopt similarity my_study/results_tfopt

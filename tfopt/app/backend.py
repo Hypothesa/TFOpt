@@ -3,12 +3,12 @@
 Everything the GUI does goes through `Session` and calls the library functions the command line uses
 (``tfopt.api.load_config``, ``tfopt.api.validate_inputs``, ``tfopt.api.run``, ``tfopt.api.read_results``). Files are
 only read from and written to the working folder: uploads go to ``<workdir>/inputs/`` (``input1.csv``,
-``input3.csv``, ``input4.csv`` and optionally ``config.toml``), the example project to ``<workdir>/example/`` and
-runs to ``<workdir>/runs/<run id>/``; paths from the browser are resolved against the working folder and refused if
+``input3.csv``, ``network/`` from a zip and optionally ``ids.csv`` and ``config.toml``, or the ``study/`` folder from a zip), the example as separate files to
+``<workdir>/example/`` and runs to ``<workdir>/runs/<run id>/``; paths from the browser are resolved against the working folder and refused if
 they leave it.
 
-TFOpt has no built-in time grid: the RNA grid (``time_points``, input3 columns) and the MS grid
-(``ms_time_points``, input1 columns) come from the user, from an uploaded config.toml or from the example project.
+TFOpt assumes nothing about the data: the time unit and the kind of value are declared by the user, by an uploaded
+config.toml or by the example project; the times are the names of the time columns.
 
 A run executes in its own process (its own process group on POSIX), so it can be cancelled with its workers.
 """
@@ -30,21 +30,30 @@ from datetime import datetime
 from pathlib import Path
 
 #: Roles of the uploaded files and their file name in ``<workdir>/inputs``.
-UPLOAD_ROLES = {"input1": "input1.csv", "input3": "input3.csv", "input4": "input4.csv", "config": "config.toml"}
+UPLOAD_ROLES = {"study": "study", "input1": "input1.csv", "input3": "input3.csv", "network": "network", "ids": "ids.csv",
+                "config": "config.toml"}
 #: File type accepted for each role.
-ROLE_SUFFIXES = {"input1": ".csv", "input3": ".csv", "input4": ".csv", "config": ".toml"}
-#: The three data inputs of a run.
-INPUT_ROLES = ("input1", "input3", "input4")
+ROLE_SUFFIXES = {"study": ".zip", "input1": ".csv", "input3": ".csv", "network": ".zip", "ids": ".csv", "config": ".toml"}
+#: The separate files a run needs without a study folder; ``ids`` is optional.
+INPUT_ROLES = ("input1", "input3", "network")
+#: Files read from an uploaded study zip, besides its network/ folder.
+_STUDY_FILES = ("data.xlsx", "tfopt.toml", "config.toml", "mechanism.toml", "ids.csv", "ids_input.csv")
+#: Files read from an uploaded network zip, and the largest total size they may unpack to (times the upload limit).
+_NETWORK_FILES = ("manifest.json", "nodes.parquet", "nodes.csv", "edges.parquet", "edges.csv",
+                  "network_reference.json")
+_UNPACK_FACTOR = 20
 #: Default upload limit per file (bytes).
 DEFAULT_MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
-#: Settings without a default: TFOpt has no built-in time grid.
-REQUIRED_SETTINGS = ["ms_time_points", "time_points"]
+#: Settings without a default: nothing is assumed about the data.
+REQUIRED_SETTINGS = ["time_unit", "value_type"]
+#: Optional checks: the times the files must have (minutes).
+GRID_SETTINGS = ("ms_time_points", "time_points")
 #: Settings shown first in the configuration step; the others are folded away as advanced options.
 BASIC_SETTINGS = ["ms_time_points", "time_points", "method", "n_starts", "loss_type", "prediction_transform",
                   "lower_bound", "upper_bound", "tf_protein_source"]
 #: Settings the browser may not set: they name files or folders (the session chooses them inside the working folder).
-LOCKED_SETTINGS = {"input1", "input3", "input4", "results_dir", "out_file", "copy_to_ode_data_dir", "bundle"}
+LOCKED_SETTINGS = {"input1", "input3", "input4", "network", "ids", "study", "results_dir", "out_file", "copy_to_ode_data_dir", "bundle"}
 
 _DEFAULT_INPUTS = {role: f"inputs/{UPLOAD_ROLES[role]}" for role in INPUT_ROLES}
 _ANSI = re.compile(r"\x1B\[[0-?]*[ -/]*[@-~]")
@@ -108,14 +117,31 @@ class _Run:
     accepted: bool | None = None
 
 
-def _settings_of(path, label) -> dict:
-    """The settings of a config.toml (``tfopt.api.load_config``) without the paths the GUI chooses itself."""
+def _settings_of(path, label, inputs=True) -> dict:
+    """The settings of a config.toml (``tfopt.api.load_config``) without the paths the GUI chooses itself.
+
+    With ``inputs=False`` the file may leave its inputs undeclared, as the shipped config.toml does: the inputs and their
+    declarations are chosen in the browser.
+    """
     from tfopt import api
     try:
-        cfg = api.load_config(path)
+        try:
+            cfg = api.load_study(path) if Path(path).is_dir() else api.load_config(path)
+        except ValueError:
+            if inputs:
+                raise
+            cfg = api.load_config(path, study=Path(path).parent)  # reads the settings only
     except (TypeError, KeyError) as exc:
         raise ValueError(f"{label}: {exc}") from exc
-    return {k: v for k, v in cfg.to_dict().items() if k not in LOCKED_SETTINGS}
+    settings = {k: v for k, v in cfg.to_dict().items() if k not in LOCKED_SETTINGS}
+    for name in ("time_unit", "value_type", "baseline"):  # a declaration per file is one line of text in the GUI
+        if isinstance(settings[name], dict):
+            settings[name] = ", ".join(f"{k}={v}" for k, v in settings[name].items())
+    return {k: _BLANK.get(k, v) if v is None else v for k, v in settings.items()}
+
+
+#: What the browser shows for a setting that is not set.
+_BLANK = {"time_points": [], "ms_time_points": [], "time_unit": "", "value_type": "", "baseline": "", "condition": ""}
 
 
 class Session:
@@ -125,7 +151,7 @@ class Session:
         workdir (str | Path): The working folder; created if missing. Nothing is written outside it.
         max_upload_bytes (int): Largest accepted upload.
         token (str | None): Session token; a random one by default.
-        config (str | Path | None): A config.toml whose settings (time grids included; not its paths) are the GUI's
+        config (str | Path | None): A config.toml whose settings (declarations included; not its paths) are the GUI's
             defaults and the base of every run (``tfopt-app --config``, as KinOpt 0.11.0).
 
     Raises:
@@ -141,7 +167,7 @@ class Session:
         self._lock = threading.Lock()
         self._ctx = mp.get_context("spawn")
         self.config = None if config is None else Path(config).expanduser().resolve()
-        self.preset = {} if self.config is None else _settings_of(self.config, str(self.config))
+        self.preset = {} if self.config is None else _settings_of(self.config, str(self.config), inputs=False)
 
     # ------------------------------------------------------------------------------------------ paths
 
@@ -182,17 +208,61 @@ class Session:
         """Store an uploaded file as ``inputs/<role file>`` and return its path relative to the working folder."""
         target = self.check_upload(role, filename, len(data))
         target.parent.mkdir(parents=True, exist_ok=True)
+        if role in ("network", "study"):
+            (self._save_network if role == "network" else self._save_study)(target, data)
+            return self._rel(target)
         tmp = target.with_suffix(".part")
         tmp.write_bytes(data)
         tmp.replace(target)
         return self._rel(target)
+
+    def _save_network(self, target: Path, data: bytes) -> None:
+        """Unpack a zipped network folder into ``target`` and check it."""
+        from tfopt.processing.ptmweave_net import read_network
+        self._unpack(target, data, "manifest.json", _NETWORK_FILES, read_network, "ptmweave network")
+
+    def _save_study(self, target: Path, data: bytes) -> None:
+        """Unpack a zipped study folder into ``target``; its content is checked by the validation step."""
+        def check(folder):
+            _settings_of(folder, "the study's tfopt.toml")
+        self._unpack(target, data, "data.xlsx", (*_STUDY_FILES, *(f"network/{f}" for f in _NETWORK_FILES)), check, "study folder")
+
+    def _unpack(self, target: Path, data: bytes, marker: str, names, check, what: str) -> None:
+        """Unpack the files ``names`` of a zip (at its root or in one folder, where ``marker`` is) into ``target``."""
+        import io
+        import zipfile
+        part = target.with_name(f"{target.name}.part")
+        shutil.rmtree(part, ignore_errors=True)
+        part.mkdir()
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                manifests = sorted((n for n in archive.namelist() if n.split("/")[-1] == marker), key=len)
+                if not manifests:
+                    raise UploadError(f"no {marker} in the zip: not a {what}", 400)
+                prefix = manifests[0][:-len(marker)]
+                members = [i for i in archive.infolist() if i.filename in {prefix + f for f in names}]
+                if sum(i.file_size for i in members) > _UNPACK_FACTOR * self.max_upload_bytes:
+                    raise UploadError(f"the unpacked {what} exceeds the size limit", 413)
+                for i in members:  # fixed names only: a path in the zip is never used
+                    out = part / i.filename[len(prefix):]
+                    out.parent.mkdir(exist_ok=True)
+                    out.write_bytes(archive.read(i))
+            check(part)
+            shutil.rmtree(target, ignore_errors=True)
+            part.replace(target)
+        except (zipfile.BadZipFile, ValueError, OSError) as exc:
+            if isinstance(exc, UploadError):
+                raise
+            raise UploadError(f"not a readable {what}: {exc}", 400) from exc
+        finally:
+            shutil.rmtree(part, ignore_errors=True)
 
     def files(self) -> list:
         """The uploaded files in the working folder's ``inputs/`` (relative paths)."""
         folder = self.workdir / "inputs"
         if not folder.exists():
             return []
-        return sorted(self._rel(folder / name) for name in UPLOAD_ROLES.values() if (folder / name).is_file())
+        return sorted(self._rel(folder / name) for name in UPLOAD_ROLES.values() if (folder / name).exists())
 
     # ----------------------------------------------------------------------------- config and example
 
@@ -203,18 +273,26 @@ class Session:
         ``load_config`` gives them (as ``tfopt run --config``).
 
         Raises:
-            ValueError: The file is not valid TOML, lacks a time grid or has an unsupported value.
+            ValueError: The file is not valid TOML, lacks a declaration or has an unsupported value.
         """
         path = self.resolve(relative)
-        if not path.is_file():
+        if not path.exists():
             raise PathError(f"{relative} does not exist")
         return _settings_of(path, relative)
 
     def use_example(self) -> dict:
-        """Copy the synthetic example (``tfopt.examples``) into ``inputs/`` and return its files and settings.
+        """Write the synthetic example study (``tfopt example``) as ``inputs/study`` and return its files and settings."""
+        from tfopt.examples import write_example_study
+        target = self.resolve("inputs/study")
+        shutil.rmtree(target, ignore_errors=True)
+        write_example_study(target)
+        return {"files": {"study": self._rel(target)}, "settings": self.config_settings("inputs/study")}
+
+    def use_example_files(self) -> dict:
+        """Copy the example as separate files (``tfopt.examples.write_example``) into ``inputs/``.
 
         The example project is written once to ``<workdir>/example/`` (``tfopt example``); its data replace the files
-        in ``inputs/``. The settings (time grids included) are those of its config.toml.
+        in ``inputs/`` (an id table is removed: the example needs none). The settings are those of its config.toml.
         """
         from tfopt.examples import write_example
         folder = self.resolve("example")
@@ -225,8 +303,13 @@ class Session:
         files = {}
         for role in INPUT_ROLES:
             target = inputs / UPLOAD_ROLES[role]
-            shutil.copyfile(folder / "data" / f"{role}.csv", target)
+            if role == "network":
+                shutil.rmtree(target, ignore_errors=True)
+                shutil.copytree(folder / "data" / "network", target)
+            else:
+                shutil.copyfile(folder / "data" / f"{role}.csv", target)
             files[role] = self._rel(target)
+        (inputs / UPLOAD_ROLES["ids"]).unlink(missing_ok=True)
         return {"files": files, "settings": self.config_settings("example/config.toml")}
 
     # -------------------------------------------------------------------------------------- settings
@@ -243,26 +326,28 @@ class Session:
                 values[f.name] = f.default_factory()
             elif f.default is not dataclasses.MISSING:
                 values[f.name] = f.default
-            else:  # the time grids: no default
-                values[f.name] = []
+            if values.get(f.name) is None and f.name in _BLANK:
+                values[f.name] = _BLANK[f.name]
         choices = {"method": list(METHODS), "prediction_transform": list(PREDICTION_TRANSFORMS),
                    "loss_type": sorted(LOSS_TYPES), "tf_protein_source": list(TF_PROTEIN_SOURCES),
                    "ms_alignment": list(MS_ALIGNMENTS)}
         values.update(self.preset)  # tfopt-app --config
         return {"values": values, "required": REQUIRED_SETTINGS, "basic": BASIC_SETTINGS,
-                "advanced": [f.name for f in fields if f.name not in BASIC_SETTINGS], "choices": choices,
+                "advanced": [f.name for f in fields if f.name not in (*BASIC_SETTINGS, *REQUIRED_SETTINGS,
+                                                                       "baseline", "condition", *GRID_SETTINGS)], "choices": choices,
                 "choice_labels": {"loss_type": {str(k): v for k, v in LOSS_TYPES.items()}}}
 
     def run_config(self, settings: dict, inputs=None, run_id=None):
         """Build the RunConfig of a run from the browser's settings (paths are chosen here, in the working folder).
 
         Args:
-            settings (dict): RunConfig fields set by the browser; ``time_points`` and ``ms_time_points`` are required.
-            inputs (dict | None): Paths of input1, input3 and input4 relative to the working folder.
+            settings (dict): RunConfig fields set by the browser; ``time_unit`` and ``value_type`` are required.
+            inputs (dict | None): The path of study, or those of input1, input3, network and ids (optional), relative
+                to the working folder.
             run_id (str | None): Folder name under ``runs/``.
 
         Raises:
-            ValueError: A setting is locked, unknown, of the wrong type or invalid, or a time grid is missing.
+            ValueError: A setting is locked, unknown, of the wrong type or invalid, or a declaration is missing.
         """
         from tfopt.api import RunConfig
         settings = dict(settings or {})
@@ -275,30 +360,37 @@ class Session:
         unknown = set(settings) - set(fields)
         if unknown:
             raise ValueError(f"unknown settings: {', '.join(sorted(unknown))}")
-        missing = [k for k in REQUIRED_SETTINGS if not settings.get(k)]
+        study = (inputs or {}).get("study")
+        if study:  # the folder holds the declarations
+            settings = {k: v for k, v in settings.items() if k not in (*REQUIRED_SETTINGS, "baseline")}
+        else:
+            settings.pop("condition", None)
+        missing = [] if study else [k for k in REQUIRED_SETTINGS if not settings.get(k)]
         if missing:
-            raise ValueError(f"{' and '.join(missing)} must be set (the MS and RNA time grids in minutes); TFOpt has "
-                             "no built-in time grid")
+            raise ValueError(f"{' and '.join(missing)} must be declared (the unit of the time columns and the kind of "
+                             "value); nothing is assumed")
+        settings = {k: v for k, v in settings.items() if not (k in _BLANK and v == _BLANK[k])}
         for name, value in list(settings.items()):
             _check_type(name, value, fields[name])
             if isinstance(fields[name].default, float):  # JavaScript writes -4.0 as -4: keep the field's type
                 settings[name] = float(value)
+        if study:
+            return RunConfig(study=self.resolve(study), results_dir=self.resolve(f"runs/{run_id or 'check'}"), **settings)
         paths = {role: self.resolve((inputs or {}).get(role) or _DEFAULT_INPUTS[role]) for role in INPUT_ROLES}
+        if (inputs or {}).get("ids"):
+            paths["ids"] = self.resolve(inputs["ids"])
         return RunConfig(**paths, results_dir=self.resolve(f"runs/{run_id or 'check'}"), **settings)
 
     # ------------------------------------------------------------------------------------- validation
 
     def validate(self, inputs=None, settings=None) -> dict:
-        """Run ``tfopt.api.validate_inputs`` on the three inputs of the working folder, with the settings' grids,
-        TF protein source and MS alignment."""
+        """Run ``tfopt.api.validate_inputs`` on the inputs of the working folder, with these settings."""
         from tfopt import api
         cfg = self.run_config(settings or {}, inputs)
-        for p in (cfg.input1, cfg.input3, cfg.input4):
-            if not p.is_file():
+        for p in (cfg.input1, cfg.input3, cfg.network, cfg.ids, cfg.study):
+            if p is not None and not p.exists():
                 raise PathError(f"{self._rel(p)} does not exist")
-        report = api.validate_inputs(cfg.input1, cfg.input3, cfg.input4, ms_time_points=cfg.ms_time_points,
-                                     time_points=cfg.time_points, tf_protein_source=cfg.tf_protein_source,
-                                     ms_alignment=cfg.ms_alignment)
+        report = api.validate(cfg)
         return {"ok": report.ok, "checks": _table(report.checks), "coverage": _jsonable_dict(report.coverage),
                 "skipped": _table(report.skipped)}
 
@@ -541,7 +633,10 @@ def _constraint_checks(sheets, lower, upper, tol):
 def _check_type(name, value, field) -> None:
     """Refuse a setting whose JSON type does not match its RunConfig field."""
     default = field.default if field.default is not dataclasses.MISSING else None
-    if name in REQUIRED_SETTINGS:
+    if name in ("time_unit", "value_type", "baseline", "condition"):
+        ok = isinstance(value, str) or (name == "baseline" and isinstance(value, (int, float))
+                                        and not isinstance(value, bool))
+    elif name in GRID_SETTINGS:
         ok = isinstance(value, list) and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value)
     elif isinstance(default, bool):
         ok = isinstance(value, bool)

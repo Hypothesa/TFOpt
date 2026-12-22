@@ -1,0 +1,8 @@
+id,kind,uniprot,gene,residue,position,ptm,in_input
+Q9ZZA1,protein,Q9ZZA1,KINA,,,,False
+Q9ZZB2,protein,Q9ZZB2,SUBB,,,,True
+Q9ZZC3,protein,Q9ZZC3,TFC,,,,True
+Q9ZZD4,protein,Q9ZZD4,PHOD,,,,False
+Q9ZZB2-S-8-phospho,site,Q9ZZB2,SUBB,S,8,phospho,True
+Q9ZZB2-T-13-phospho,site,Q9ZZB2,SUBB,T,13,phospho,True
+Q9ZZC3-S-20-phospho,site,Q9ZZC3,TFC,S,20,phospho,True

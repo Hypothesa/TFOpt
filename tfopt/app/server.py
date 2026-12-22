@@ -6,7 +6,7 @@ Security (the machine may be shared with other users):
 - every request must carry the session token, in the URL (``?token=``) or the ``X-TFOpt-Token`` header; it is
   compared in constant time and requests without it get 403;
 - the ``Host`` header must name the loopback address (against DNS rebinding);
-- uploads: only the roles input1, input3, input4 (``.csv``) and config (``.toml``), at most
+- uploads: only the roles input1, input3, ids (``.csv``), network (``.zip``) and config (``.toml``), at most
   ``Session.max_upload_bytes`` (checked from Content-Length before the body is read);
 - paths from the browser are resolved inside the working folder and refused if they leave it; settings that name
   files or folders cannot be set from the browser;
@@ -40,7 +40,7 @@ def _inputs(body) -> dict:
     given = body.get("inputs") or {}
     if not isinstance(given, dict):
         raise ValueError("inputs must be an object")
-    return {role: given[role] for role in INPUT_ROLES if given.get(role)}
+    return {role: given[role] for role in ("study", *INPUT_ROLES, "ids") if given.get(role)}
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -166,6 +166,8 @@ class _Handler(BaseHTTPRequestHandler):
                 data = self.rfile.read(length)
                 saved = s.save_upload(role, filename, data)
                 out = {"path": saved, "bytes": len(data)}
+                if role == "study":
+                    out["settings"] = s.config_settings(saved)
                 if role == "config":
                     try:
                         out["settings"] = s.config_settings(saved)
@@ -174,8 +176,8 @@ class _Handler(BaseHTTPRequestHandler):
                         raise
                 self._json(200, out)
             elif path == "/api/example":
-                self._body_json()
-                self._json(200, s.use_example())
+                files = self._body_json().get("files")
+                self._json(200, s.use_example_files() if files else s.use_example())
             elif path == "/api/validate":
                 body = self._body_json()
                 self._json(200, s.validate(_inputs(body), body.get("settings") or {}))

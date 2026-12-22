@@ -16,7 +16,7 @@ authors:
   - family-names: Mishra
     given-names: Abhinav
     orcid: "https://orcid.org/0009-0005-3179-7408"
-version: "0.2.0"
+version: "0.3.0"
 doi: "10.5281/zenodo.24690567"
 identifiers:
   - type: doi

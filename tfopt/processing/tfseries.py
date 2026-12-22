@@ -28,6 +28,8 @@ import logging
 import numpy as np
 import pandas as pd
 
+from tfopt.processing.timecols import time_columns
+
 log = logging.getLogger('tfopt.series')
 
 SOURCES = ('protein_then_mrna', 'mrna', 'legacy_first_site')
@@ -112,13 +114,15 @@ def build_tf_series(input1, input3, *, source='protein_then_mrna', ms_time_point
     for column in ('GeneID', 'Psite'):
         if column not in raw.columns:
             raise ValueError(f'input1: missing column {column}')
-    ms_cols = [c for c in raw.columns if c not in ('GeneID', 'Psite')]
+    ms_cols = time_columns(raw.columns, ('GeneID', 'Psite'), what='input1', warn=False)
     if len(ms_cols) != len(ms):
         raise ValueError(f'input1 has {len(ms_cols)} time columns; the configured MS grid has {len(ms)}')
+    ms_cols = time_columns(raw.columns, ('GeneID', 'Psite'), grid=ms, what='input1')
     rna_frame = input3.copy()
-    rna_cols = [c for c in rna_frame.columns if c != 'GeneID']
+    rna_cols = time_columns(rna_frame.columns, ('GeneID',), what='input3', warn=False)
     if len(rna_cols) != len(rna):
         raise ValueError(f'input3 has {len(rna_cols)} time columns; the configured RNA grid has {len(rna)}')
+    rna_cols = time_columns(rna_frame.columns, ('GeneID',), grid=rna, what='input3')
 
     aligned = align_to_rna(raw[ms_cols].to_numpy(dtype=float), ms, rna, alignment)
     protein_row, first_site, site_rows, order = {}, {}, {}, []

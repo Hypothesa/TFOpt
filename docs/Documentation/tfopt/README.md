@@ -6,7 +6,7 @@ The `tfopt` package contains the transcription-factor regulation optimization wo
 
 ## Model
 
-For each target mRNA *j* in `input3` with TFs $i \in \mathcal{T}_j$ from `input4`:
+For each target mRNA *j* in `input3` with TFs $i \in \mathcal{T}_j$ from the network's `tf->gene` edges:
 
 $$
 \hat R_j(t) = \max\Big(0,\ \sum_{i\in\mathcal{T}_j} \alpha_{ji}\, A_i(t)\Big), \qquad
@@ -21,7 +21,7 @@ $$
   (padded regulator slots are fixed to zero and never absorb α); $\beta$ between `lower_bound` and `upper_bound` with
   $\beta_{i0} + \sum_s \beta_{is} = 1$ for every TF. β may be negative. A TF without sites has a single β fixed at 1.
 - The objective is the loss between the observed target series and $\hat R_j(t)$ at the RNA times; the default is
-  `loss_type` 5 (MSE plus an elastic-net penalty on β, see [Metrics](../metrics.md)). The clip at zero (the default
+  `loss_type` 5 (MSE plus an elastic-net penalty on β, scaled to the data, see [Metrics](../metrics.md)). The clip at zero (the default
   `prediction_transform`) is the same function in the objective and in the Estimated sheet.
 
 The parameter vector is α (target-major, padded to the largest regulator count) followed by β (TF-major: the
@@ -83,9 +83,9 @@ pixi run tfopt run --config config.toml        # or: tfopt-local --config config
 
 | Path | Content |
 |---|---|
-| `tfopt_results.xlsx` | Sheets `Alpha Values` (`mRNA`, `TF`, `Value`), `Beta Values` (`TF`, `PSite`, `Value`, `Source`), `Residuals`, `Observed`, `Estimated` (`mRNA`, `x1` … `xN`), `Optimization Results` (`Metric`, `Value`), `KKT Diagnostics`, `KKT Multipliers`, `Prediction Check` (`mRNA`, `min_prediction`, `negative_points`, `negative`) |
+| `tfopt_results.xlsx` | Sheets `Alpha Values` (`mRNA`, `TF`, `Value`), `Beta Values` (`TF`, `PSite`, `Value`, `Source`), `Residuals`, `Observed`, `Estimated` (`mRNA`, one column per time in minutes), `Optimization Results` (`Metric`, `Value`), `KKT Diagnostics`, `KKT Multipliers`, `Prediction Check` (`mRNA`, `min_prediction`, `negative_points`, `negative`), `Entities` (ids and gene symbols), `Metadata` (network hashes and licence, units, value types, weight signs) |
 | `multistart_summary.csv` | Objective, success, constraint residual, acceptance, seed label and KKT residuals of every start |
-| `multistart_params.npz` | Parameter vector of every start |
+| `multistart_params.npz` | Parameter vector (`params`) of every start, not only the best one |
 | `diagnostics.json` | Data loss, regularization, constraint penalty and total objective as separate fields; feasibility, stationarity, KKT and solver status of the selected start |
 | `run_config.json` | Resolved configuration, seeds, versions, git commit, input sha256s, selected start, KKT verdict |
 | `multistart_fun_vs_rank_runtime.png`, per-target folders, fit-analysis figures | Plots (see [Plotting](../plotting/README.md)) |
@@ -106,11 +106,10 @@ The default `scipy-slsqp` runs SciPy SLSQP with the exact equality constraints (
 finite differences are not used. Starts run in parallel worker processes (`n_jobs`, `threads_per_worker`); each start
 keeps its draw, and parallel results are identical to sequential ones.
 
-The JAXopt methods remain available and are approximate for the production problem. At a projected-gradient iterate on
-the shipped inputs, the Hessian restricted to the feasible directions has eigenvalues from 1.8e-6 to 1.16 (condition
-number about 6.5e5, one slightly negative eigenvalue); projected-gradient, accelerated projected-gradient and
-L-BFGS-B did not converge at tol 1e-7, while `scipy-slsqp` converged with the KKT conditions verified (record of
-DECISIONS_T6, `diagnostics_t6/T6_SOLVER_REPORT.md`).
+The JAXopt methods remain available and are approximate. When several regulators have similar series, the problem is
+ill-conditioned on the feasible directions, and the first-order methods may stop before the optimum. The KKT verdict of
+the run shows it. (TFOpt's original dataset was such a case, which is why `scipy-slsqp` became the default: record of
+DECISIONS_T6, `diagnostics_t6/T6_SOLVER_REPORT.md`.)
 
 - `lbfgsb` optimizes box variables through a sequential bounded allocation, which keeps the groups exact. Success
   requires solver convergence and an original-parameter projected-gradient infinity norm ≤ `tol`, with finite
@@ -168,7 +167,7 @@ A missing, too-short or non-finite required signal makes that TF incomplete: the
 effects and total load are NaN, never zero. Only a zero coefficient permits a zero term without its series. Complete
 coverage is reported separately from agreement with the workbook estimate (reconstruction mismatch).
 
-**Time, load and dominance.** Workbook columns `x1` … `xN` are placed on the run's RNA grid (`time_points` of
+**Time, load and dominance.** Workbook columns are named by their time in minutes, the run's RNA grid (`time_points` of
 `run_config.json`, or passed explicitly: there is no built-in grid). AUCs use actual minutes. Signed AUC keeps
 activation and repression apart; absolute contribution AUC measures load without cancellation. TF load sums the
 absolute edge AUC over its targets; breadth counts targets with positive α. β bound pressure checks each configured

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Fit TFOpt to three CSV files and write the results, a run bundle and the regulatory readout.
+"""Fit TFOpt to a study folder (or to separate files) and write the results, a run bundle and the regulatory readout.
 
 Usage:
     python run_tfopt.py                                     # the synthetic example shipped with TFOpt
-    python run_tfopt.py --input1 input1.csv --input3 input3.csv --input4 input4.csv --out results \\
-        --time-points 4 8 15 30 60 120 240 480 960 --ms-time-points 0 0.5 0.75 1 2 4 8 16 30 60 120 240 480 960
+    python run_tfopt.py my_study                            # a study folder: data.xlsx and network/
+    python run_tfopt.py --input1 input1.csv --input3 input3.csv --network network \\
+        --time-unit min --value-type linear_fc --out results
 
-The two time grids (minutes of input3's and input1's columns) are required with your own files: TFOpt has no built-in
-time grid. Every other setting not given here has the default of ``tfopt.api.RunConfig``; no config.toml is needed.
+A study folder declares the time unit and the kind of value in its meta sheet; with separate files they are required
+options. Nothing is assumed about them. The time columns are named by their time. Give --ids (output of `ptmweave map --key`) if the GeneID of
+separate files holds names, not accessions. Every other setting has the default of ``tfopt.api.RunConfig``.
 """
 import argparse
 from pathlib import Path
@@ -15,36 +17,38 @@ from pathlib import Path
 from tfopt import api
 from tfopt.analysis import network_readout
 from tfopt.bundle import check_bundle
-from tfopt.examples import example_grids, example_inputs
+from tfopt.examples import write_example_study
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("study", nargs="?", type=Path, default=None, help="study folder (data.xlsx and network/)")
+    p.add_argument("--condition", default=None, help="condition of the study, if it has several")
     p.add_argument("--input1", type=Path, default=None, help="TF protein and phosphosite series CSV")
     p.add_argument("--input3", type=Path, default=None, help="mRNA series CSV")
-    p.add_argument("--input4", type=Path, default=None, help="TF -> target edges CSV (Source, Target)")
-    p.add_argument("--time-points", type=float, nargs="+", default=None, help="RNA times of input3's columns (min)")
-    p.add_argument("--ms-time-points", type=float, nargs="+", default=None, help="MS times of input1's columns (min)")
+    p.add_argument("--network", type=Path, default=None, help="ptmweave network folder (ptmweave-network/1)")
+    p.add_argument("--ids", type=Path, default=None, help="output of `ptmweave map --key`")
+    p.add_argument("--time-unit", default=None, help="unit of the time columns: s, min or h")
+    p.add_argument("--value-type", default=None, help="linear_fc, log2_fc, intensity or log2_intensity")
+    p.add_argument("--baseline", type=float, default=None, help="reference time of an intensity")
     p.add_argument("--out", type=Path, default=Path("tfopt_results"), help="results folder")
     p.add_argument("--n-starts", type=int, default=4, help="multistart starts (TFOpt's default is 64)")
     p.add_argument("--prediction-transform", choices=["clip", "none", "softplus"], default="clip")
     p.add_argument("--plots", action="store_true", help="also draw the per-target and fit-analysis plots")
     args = p.parse_args()
-    inputs = (args.input1, args.input3, args.input4)
-    if all(x is None for x in inputs):
-        example = example_inputs(args.out / "example_inputs")  # generated, not real data
-        args.input1, args.input3, args.input4 = example["input1"], example["input3"], example["input4"]
-        args.ms_time_points, args.time_points = example_grids()
-    elif any(x is None for x in inputs) or args.time_points is None or args.ms_time_points is None:
-        p.error("give --input1, --input3, --input4, --time-points and --ms-time-points (or none, for the example)")
+    inputs = (args.input1, args.input3, args.network)
+    if args.study is None and all(x is None for x in inputs):
+        args.study = write_example_study(args.out / "example_study")  # generated, not real data
+    if args.study is None and (any(x is None for x in inputs) or args.time_unit is None or args.value_type is None):
+        p.error("give a study folder, or --input1, --input3, --network, --time-unit and --value-type (or none, for the example)")
 
-    config = api.RunConfig(input1=args.input1, input3=args.input3, input4=args.input4, results_dir=args.out,
-                           time_points=args.time_points, ms_time_points=args.ms_time_points,
+    config = api.RunConfig(study=args.study, condition=args.condition, input1=args.input1, input3=args.input3, network=args.network, ids=args.ids,
+                           results_dir=args.out, time_unit=args.time_unit, value_type=args.value_type,
+                           baseline=args.baseline,
                            n_starts=args.n_starts, prediction_transform=args.prediction_transform,
                            plots=args.plots, fit_analysis=args.plots)
 
-    report = api.validate_inputs(config.input1, config.input3, config.input4, ms_time_points=config.ms_time_points,
-                                 time_points=config.time_points)
+    report = api.validate(config)
     for row in report.checks.itertuples():
         print(f"[{row.status}] {row.check} {row.detail}")
     if not report.ok:

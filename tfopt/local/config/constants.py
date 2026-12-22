@@ -22,11 +22,23 @@ _NAMES = ('PROJECT_ROOT', 'DATA_DIR', 'OUT_DIR', 'LOG_DIR', 'ODE_DATA_DIR', 'INP
           'TF_PROTEIN_SOURCE', 'MS_ALIGNMENT', '_CFG', '_PATHS')
 
 
-def _required(cfg, key):
-    if key not in cfg:
-        raise ValueError(f"the configuration ({cfg.get('_root')}) must set [tfopt] {key}; TFOpt has no built-in "
-                         "time grid")
-    return cfg[key]
+_GRIDS = {'TIME_POINTS': ("time_points", 'INPUT3', ("GeneID",)),
+          'MS_TIME_POINTS': ("ms_time_points", 'INPUT1', ("GeneID", "Psite"))}
+
+
+def _grid(cfg, key, path, name, ids):
+    """The configured grid (minutes), else the times the file's own headers name. The loaders of this module read the
+    model's form only, so the file must be declared as minutes and linear fold changes (``tfopt.api`` converts)."""
+    from tfopt.processing.prepare import declarations
+    decl = declarations(cfg.get("time_unit"), cfg.get("value_type"), cfg.get("baseline"))[name]
+    if (decl["time_unit"], decl["value_type"]) != ("min", "linear_fc"):
+        raise ValueError(f"{name} is in {decl['time_unit']} and {decl['value_type']}; the loaders of tfopt.local read "
+                         "minutes and linear fold changes. Run through tfopt.api, which converts the inputs")
+    if key in cfg:
+        return np.asarray(cfg[key], dtype=float)
+    import pandas as pd
+    from tfopt.processing.timecols import grid_minutes
+    return np.asarray(grid_minutes(pd.read_csv(path, nrows=0).columns, ids, what=name))
 
 
 def _compute():
@@ -42,9 +54,6 @@ def _compute():
         'INPUT3': data / cfg.get("input3", "input3.csv"),
         'INPUT4': data / cfg.get("input4", "input4.csv"),
         'OUT_FILE': out / cfg.get("out_file", "tfopt_results.xlsx"),
-        # RNA grid (input3 columns, fit times) and MS grid of input1's columns (T6c: matched by actual time).
-        'TIME_POINTS': np.asarray(_required(cfg, "time_points"), dtype=float),
-        'MS_TIME_POINTS': np.asarray(_required(cfg, "ms_time_points"), dtype=float),
         # Copy the results workbook into ode_data_dir (never over an existing file); off unless asked for.
         'COPY_TO_ODE_DATA_DIR': bool(cfg.get("copy_to_ode_data_dir", False)),
         # Seed of the starting values (alpha, beta) drawn before the multistart (DECISIONS_T6 4).
@@ -62,6 +71,10 @@ def __getattr__(name):
     if name in _NAMES:
         if _VALUES is None:
             _VALUES = _compute()
+        if name not in _VALUES:  # the grids are read from the data files' headers, only when asked for:
+            # the RNA grid (input3 columns, fit times) and the MS grid of input1's columns (T6c: matched by time)
+            key, file, ids = _GRIDS[name]
+            _VALUES[name] = _grid(_VALUES['_CFG'], key, _VALUES[file], file.lower(), ids)
         return _VALUES[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 

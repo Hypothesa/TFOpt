@@ -28,10 +28,10 @@ workflow.
 
 ```mermaid
 flowchart TD
-    A["input1 (TF protein and sites)<br/>input3 (mRNA)<br/>input4 (TF → target)"]
+    A["input1 (TF protein and sites)<br/>input3 (mRNA)<br/>network (tf->gene), ids"]
 
     subgraph prep ["tfopt/processing/"]
-        B["cleanup.py, map.py<br/>check tables, map edges"]
+        B["study.py: one study folder<br/>timecols.py, ids.py, ptmweave_net.py, prepare.py<br/>declared times and values, canonical ids, network edges<br/>cleanup.py, map.py: check tables, map edges"]
         C["tfseries.py<br/>TF base series, sites, MS → RNA times"]
     end
 
@@ -136,13 +136,15 @@ methods, regulator masks and reproducibility settings without changing positiona
 
 - The prediction is clipped at zero in both the objective and the report (the original report did not clip).
 - Padded regulator slots are fixed to zero; they never contribute or absorb α (padded-α allocation fix).
-- Loss codes 0–6 keep their formulas, mean normalization and 1e-6 regularization coefficients; JAX float64 replaces
+- Loss codes 0–6 keep their formulas, mean normalization and 1e-6 regularization coefficients. The penalty of 5 and 6 is
+  now scaled by the variance of the data ([Metrics](metrics.md)); JAX float64 replaces
   the Numba objective, checked against values captured from the original (see [Testing](testing.md)).
 - T6/T6c ([TF Base Series](tfopt/tf_series.md)): the TF base series is the input1 protein row, else the TF's mRNA,
   and input1 series are taken at the RNA times by actual time. The former rules remain available as
   `tf_protein_source = "legacy_first_site"` and `ms_alignment = "legacy_position"` for control runs.
 - The default solver is `scipy-slsqp` (exact constraints, analytic JAX gradients, as KinOpt); bare `SLSQP` and
   `trust-constr` names raise an error. No automatic normalization is added.
-- The time grids come only from the configuration: there is no built-in RNA or MS grid.
+- The time grids come from the column names of the data files (from the configuration up to 0.2): there is no built-in RNA
+  or MS grid.
 - The repository's `scripts/` and the Streamlit dashboard were replaced by `tfopt` subcommands and `tfopt-app`
   ([Command line](cli.md#from-the-former-scripts)).

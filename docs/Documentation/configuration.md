@@ -1,6 +1,12 @@
 # Configuration Reference
 
-TFOpt reads one `config.toml` per run: the file given with `--config` (`tfopt run`, `tfopt-local`, alias `--conf`),
+For a [study folder](inputs.md) (`tfopt run my_study`), settings are optional: `tfopt.toml` in the folder is read
+automatically. It has the `[tfopt]` table below without the input keys, and each setting left out has the default of
+`RunConfig`. `--config` replaces it. In any other
+`config.toml`, `study = "<folder>"` in `[tfopt]` names a study folder in place of the input keys, and `condition` names
+the condition to fit.
+
+For separate files TFOpt reads one `config.toml` per run: the file given with `--config` (`tfopt run`, `tfopt-local`, alias `--conf`),
 else the file named by the environment variable `TFOPT_CONFIG`, else, in a clone, the repository's `config.toml`.
 Without one, a run stops with an error. `tfopt.api.load_config(path, **overrides)` reads `[paths]`, `[tfopt]` and
 `[tfopt.modes.local]` (the mode table overrides `[tfopt]`) into a `RunConfig`; library code can also build a
@@ -18,7 +24,7 @@ Paths are relative to the folder of `config.toml` unless absolute.
 
 | Key | Default | Description |
 |---|---|---|
-| `data_dir` | `data` | Folder with `input1`, `input3` and `input4` |
+| `data_dir` | `data` | Folder with the input files and the network |
 | `results_dir` | `results` | Output folder of a run (workbook, multistart files, plots, report, bundle, logs) |
 | `logs_dir` | `results/logs` | Log folder of tools that run outside a fit; a run logs to `<results_dir>/logs`, so the log belongs to the run and goes into its bundle |
 | `ode_data_dir` | `data/ode` (`results/ode` in the shipped file) | Target of the optional workbook copy (`copy_to_ode_data_dir`) |
@@ -33,10 +39,14 @@ Use a new `results_dir` for each run: outputs in an existing folder are overwrit
 |---|---|---|
 | `input1` | `input1.csv` | TF protein and phosphosite series: `GeneID`, `Psite` (empty for the protein row; `S_`/`T_`/`Y_` for sites), then one column per MS time point |
 | `input3` | `input3.csv` | mRNA series: `GeneID`, then one column per RNA time point. The targets, and the mRNA fallback of a TF without a protein row |
-| `input4` | `input4.csv` | Regulation edges: `Source` (TF), `Target` (mRNA) |
+| `network` | **required** | ptmweave network folder (`ptmweave-network/1`); its `tf->gene` edges are fitted. The former `input4` is refused: convert it with `tfopt convert-input4` |
+| `ids` | none | Output of `ptmweave map --key key`, when `GeneID` holds names instead of UniProt accessions |
+| `time_unit` | **required** | Unit of the time columns: `s`, `min` or `h`; one value, or `{input1 = "min", input3 = "h"}` |
+| `value_type` | **required** | `linear_fc`, `log2_fc`, `intensity` or `log2_intensity`; one value, or one per file |
+| `baseline` | none | Reference time of an intensity, in the file's own unit; required for the intensity types |
 | `out_file` | `tfopt_results.xlsx` | Results workbook name |
-| `time_points` | **required**, no default | RNA times (minutes) of input3's columns; these are the fit times |
-| `ms_time_points` | **required**, no default | MS times (minutes) of input1's columns; their count must equal input1's number of time columns |
+| `time_points` | input3's times | Optional check, in minutes: if set, it must equal the times named by input3's columns (the fit times) |
+| `ms_time_points` | input1's times | The same check for input1 |
 | `ms_alignment` | `by_time` | How input1 series are taken at the RNA times: `by_time` (copied where the MS grid has the time, PCHIP-interpolated over the MS grid otherwise) or `legacy_position` (the last columns, positionally; control runs only, logged with a warning) |
 | `tf_protein_source` | `protein_then_mrna` | The base series $X_i$ of each TF: `protein_then_mrna` (its input1 protein row, else its input3 mRNA), `mrna`, or `legacy_first_site` (its first phosphosite row, the behaviour before T6; control runs only). See [TF Base Series](tfopt/tf_series.md) |
 | `lower_bound`, `upper_bound` | -4.0, 4.0 | Bounds of β (α is always between 0 and 1) |
@@ -45,9 +55,8 @@ Use a new `results_dir` for each run: outputs in an existing folder are overwrit
 | `start_seed` | 0 | Seed of the starting values (α, β) drawn before the multistart; recorded in `diagnostics.json` |
 | `copy_to_ode_data_dir` | `false` | Also copy the results workbook into `paths.ode_data_dir`; an existing file there is never overwritten |
 
-TFOpt has no built-in time grid: a configuration without `time_points` and `ms_time_points` stops with an error that
-names the missing keys. The shipped `config.toml` sets both for its data; set them for yours. No normalization of the
-series is applied.
+TFOpt has no built-in time grid: times come from the column names of the data files. The shipped `config.toml` declares
+neither `time_unit` nor `value_type`, so a run with it stops until you do. See [Inputs](inputs.md) for the conversions.
 
 ## `[tfopt.modes.local]`
 
@@ -85,9 +94,8 @@ Aliases: `l-bfgs-b` → `lbfgsb`, `projectedgradient` → `projected-gradient`, 
 and `trust-constr` are rejected with an error (the SciPy driver is named `scipy-slsqp`); there are no silent
 substitutions and no evolutionary methods.
 
-The JAXopt methods are approximate for the production problem: it is ill-conditioned (condition number about 6.5e5
-on the feasible directions), and projected-gradient, accelerated projected-gradient and L-BFGS-B did not converge at
-tol 1e-7 on the shipped inputs, while `scipy-slsqp` converged with the KKT conditions verified (see
+The JAXopt methods are approximate: when several regulators have similar series the problem is ill-conditioned, and
+they may stop before the optimum. Check the KKT verdict of the run, or use `scipy-slsqp` (see
 [TF Optimization](tfopt/README.md#solvers)). MAE (1) and elastic net (5) are nonsmooth: the quasi-Newton methods
 refuse them unless `allow_nonsmooth = true`.
 

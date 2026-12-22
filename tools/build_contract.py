@@ -2,13 +2,14 @@
 """Write the TFOpt run-bundle contract (maintainer tool, not shipped in the package as code).
 
 Writes ``manifest.schema.json`` and ``tables.json`` in phoskintime-vis's contract format (as KinOpt's
-``tools/build_contract.py``) to both ``tfopt/bundle/contract/1.0/`` (packaged; read by the bundle writer and
-``tfopt bundle --check``) and ``contracts/tfopt/1.0/`` (published). A test checks that the two copies are identical
+``tools/build_contract.py``) to both ``tfopt/bundle/contract/1.1/`` (packaged; read by the bundle writer and
+``tfopt bundle --check``) and ``contracts/tfopt/1.1/`` (published). A test checks that the two copies are identical
 and equal to this file. Also regenerates the table reference in ``docs/Documentation/bundle.md``.
 
 TFOpt's model: target mRNA_i(t) = transform(Σ_TF α_i,TF · (β_TF,0 · X_TF(t) + Σ_s β_TF,s · S_TF,s(t))), with X_TF the
 TF's input1 protein row (else its input3 mRNA), S_TF,s its own input1 phosphosites and the TF → mRNA edges from
-input4. The tables follow KinOpt's contract where the concept is the same, with mRNA targets instead of
+the network (ptmweave-network/1). Version 1.0 is frozen: bundles written by TFOpt 0.2 and earlier are still checked
+against it. 1.1 adds columns, the table entities and manifest sections; it removes and retypes nothing. The tables follow KinOpt's contract where the concept is the same, with mRNA targets instead of
 phosphosites and TFs instead of kinases.
 
 Usage:
@@ -18,7 +19,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "1.0"
+VERSION = "1.1"
 S, I, F, B = "string", "int64", "float64", "bool"
 
 
@@ -31,8 +32,11 @@ def c(name, dtype, nullable=False, unit=None, description=""):
     return col
 
 
-MRNA = c("mrna", S, description="target mRNA (input3 GeneID)")
-TF = c("tf", S, description="transcription factor (input4 Source)")
+MRNA = c("mrna", S, description="target mRNA: UniProt accession of the encoded protein")
+TF = c("tf", S, description="transcription factor: UniProt accession")
+SITE_ID = c("site_id", S, True, description="canonical id of the row: the TF's accession, or ACC-S-15-phospho for its "
+                                            "phosphosite")
+TF_GENE = c("tf_gene", S, True, description="gene symbol of the TF, for display only")
 SERIES = [MRNA, c("time", F, unit="min", description="RNA time point (time_points)"), c("value", F, True)]
 WINDOWS = ("early", "middle", "late")
 
@@ -40,7 +44,14 @@ TABLES = {
     # ----------------------------------------------------------------------------------------- core
     "edge_weights": {"core": True, "description": "Fitted TF weights α: one row per (mRNA, TF) edge used by the "
                      "fit (the workbook's Alpha Values). α ∈ [0, 1] and Σ_TF α = 1 per mRNA.",
-                     "columns": [MRNA, TF, c("alpha", F, description="α of the edge")]},
+                     "columns": [MRNA, TF, c("alpha", F, description="α of the edge"),
+                                 c("target_id", S, description="canonical id of the target (= mrna)"),
+                                 c("source_id", S, description="canonical id of the TF (= tf)"),
+                                 c("target_gene", S, True, description="gene symbol of the target, for display only"),
+                                 TF_GENE,
+                                 c("network_sign", I, True, description="sign of the network edge: +1 activating, -1 "
+                                   "inhibiting, 0 unknown or sources that disagree; not used by the fit; null if the "
+                                   "edge table is not available")]},
     "regulator_weights": {"core": True, "description": "Fitted TF-component weights β (the workbook's Beta Values): "
                           "per TF one TF-level row (component null; its series is given by source) and one row per "
                           "own phosphosite. Σ β = 1 per TF.",
@@ -50,7 +61,8 @@ TABLES = {
                                         "first_site for the TF-level term, site for a phosphosite; null for "
                                         "workbooks without the Source column"),
                                       c("beta", F), c("lower", F, description="lower bound of β"),
-                                      c("upper", F, description="upper bound of β")]},
+                                      c("upper", F, description="upper bound of β"),
+                                      c("source_id", S, description="canonical id of the TF (= tf)"), SITE_ID, TF_GENE]},
     "observed": {"core": True, "description": "Observed mRNA series (the workbook's Observed sheet, input3 rows of "
                  "the fitted targets), tidy.", "columns": SERIES},
     "estimated": {"core": True, "description": "Estimated mRNA series of the selected start (prediction with the "
@@ -68,6 +80,11 @@ TABLES = {
     "metrics": {"core": True, "description": "The workbook's Optimization Results sheet: one row per metric "
                 "(numeric value or text, e.g. Prediction transform and Method).",
                 "columns": [c("metric", S), c("value", F, True), c("text", S, True)]},
+    "entities": {"core": True, "description": "Every input row the run used: its label in the user's file, its "
+                 "canonical id and its gene symbol. Rows left out are in manifest.identifiers.unresolved.",
+                 "columns": [c("table", S, description="input1 or input3"), c("input", S, description="GeneID and Psite as "
+                             "given"), c("id", S, description="canonical id (P04637, P04637-S-15-phospho)"),
+                             c("gene", S, True, description="gene symbol, for display only")]},
     # ------------------------------------------------------------------------------ fit diagnostics
     "multistart_parameters": {"core": False, "description": "Every start's α and β (long format); index is the "
                               "position in the parameter vector (arrays/multistart_params.npy). Padding α slots "
@@ -77,7 +94,8 @@ TABLES = {
                                           c("mrna", S, True, description="target mRNA of α; null for β"), TF,
                                           c("component", S, True, description="β component; null for α and for "
                                                                               "a TF's TF-level term"),
-                                          c("value", F)]},
+                                          c("value", F), dict(SITE_ID, description=SITE_ID["description"] + "; null for "
+                                                                                                            "α")]},
     "convergence": {"core": False, "description": "Convergence of each start (from the multistart summary).",
                     "columns": [c("start", I), c("rank", I), c("objective", F, True), c("delta_from_best", F, True),
                                 c("success", B), c("constr_violation", F, True), c("runtime_s", F, True, "s"),
@@ -129,7 +147,7 @@ TABLES = {
                                                    c("component", S, description="protein or phosphosite"),
                                                    c("beta", F), c("has_signal", B), c("required_missing", B),
                                                    c("source", S, description="where the series comes from"),
-                                                   c("signed_auc", F, True), c("absolute_auc", F, True)]},
+                                                   c("signed_auc", F, True), c("absolute_auc", F, True), SITE_ID]},
     "target_dominant_regulators": {"core": False, "description": "Per mRNA: reconstruction error and the dominant "
                                    "TF (largest share of integrated |contribution|) overall and per time window.",
                                    "columns": [MRNA, c("complete", B), c("n_regulators", I),
@@ -158,7 +176,7 @@ TABLES = {
                                                                c(f"signed_auc_{w}", F, True))]},
     "beta_bound_pressure": {"core": False, "description": "Per β: at or outside the bounds.",
                             "columns": [TF, c("psite", S, True, description="null = the TF-level term"),
-                                        c("beta", F), c("at_bound", B), c("outside_bounds", B)]},
+                                        c("beta", F), c("at_bound", B), c("outside_bounds", B), SITE_ID]},
     "alpha_summary": {"core": False, "description": "Per mRNA: number of TFs, Σα, zero α and largest α.",
                       "columns": [MRNA, c("n_regulators", I), c("alpha_sum", F), c("n_zero_alpha", I),
                                   c("alpha_max", F, True)]},
@@ -185,17 +203,26 @@ RESIM = {"tf_series": {"description": "The series of every TF component the mode
                                    c("source", S, True, description="where the series comes from: input1 "
                                      "protein, input1 phosphosite, input3 mRNA fallback or input1 first phosphosite "
                                      "(legacy_first_site); null if unavailable"),
-                                   c("time", F, unit="min"), c("value", F, True)]}}
+                                   c("time", F, unit="min"), c("value", F, True), SITE_ID]}}
 
 SHA = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+
+
+def _input(names):
+    return {"type": "object", "required": ["name", "sha256", "copied"],
+            "properties": {"name": {"type": "string", "enum": names}, "sha256": {"$ref": "#/$defs/sha256"},
+                           "bytes": {"type": "integer", "minimum": 0}, "copied": {"type": "boolean"},
+                           "path": {"type": "string"}, "description": {"type": "string"}}}
+
+
 MANIFEST_SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://github.com/bibymaths/TFOpt/contracts/tfopt/1.0/manifest.schema.json",
-    "title": "TFOpt run bundle manifest, bundle_schema 1.0",
+    "$id": "https://github.com/bibymaths/TFOpt/contracts/tfopt/1.1/manifest.schema.json",
+    "title": "TFOpt run bundle manifest, bundle_schema 1.1",
     "type": "object",
     "required": ["bundle_schema", "bundle_id", "created_utc", "producer", "workflows", "model", "config",
-                 "config_sha256", "parameter_order_sha256", "seeds", "inputs", "files", "missing", "skipped",
-                 "warnings"],
+                 "config_sha256", "parameter_order_sha256", "seeds", "inputs", "source_inputs", "files", "missing",
+                 "skipped", "warnings", "network_provenance", "identifiers", "time", "values", "weight_signs"],
     "properties": {
         "bundle_schema": {"type": "string", "const": VERSION},
         "bundle_id": {"type": "string", "pattern": "^tfopt-[0-9a-f]{16}$"},
@@ -221,14 +248,50 @@ MANIFEST_SCHEMA = {
                   "properties": {"start_seed": {"type": "integer"}, "base_seed": {"type": "integer"},
                                  "starts": {"type": "array", "items": {"type": "integer"}}}},
         "selected_start": {"type": "integer", "minimum": 0},
-        "inputs": {"type": "array", "items": {"type": "object", "required": ["name", "sha256", "copied"],
-                                              "properties": {"name": {"type": "string",
-                                                                      "enum": ["input1", "input3", "input4"]},
-                                                             "sha256": {"$ref": "#/$defs/sha256"},
-                                                             "bytes": {"type": "integer", "minimum": 0},
-                                                             "copied": {"type": "boolean"},
-                                                             "path": {"type": "string"},
-                                                             "description": {"type": "string"}}}},
+        "inputs": {"type": "array", "items": _input(["input1", "input3", "input4"])},
+        # The files the user gave. Not in "inputs": a 1.0 reader checks a newer minor against its own names there
+        "source_inputs": {"type": "array", "items": _input(["input1", "input3", "data", "ids"])},
+        "network_provenance": {
+            "type": "object",
+            "required": ["format", "ptmweave_version", "input_sha256", "edges_sha256", "edges_file", "files_sha256", "licences", "sources",
+                         "edges_used", "edges_left_out", "score_used_as_weight", "storage", "manifest"],
+            "properties": {"format": {"type": "string", "const": "ptmweave-network/1"},
+                           "ptmweave_version": {"type": ["string", "null"]},
+                           "input_sha256": {"$ref": "#/$defs/sha256"}, "edges_sha256": {"$ref": "#/$defs/sha256"},
+                           "edges_file": {"type": "string", "enum": ["edges.parquet", "edges.csv"]},
+                           "files_sha256": {"type": "object"},
+                           "licences": {"type": "object", "required": ["licences", "non_commercial",
+                                                                       "no_redistribution"]},
+                           "sources": {"type": "object"}, "edges_used": {"type": "integer", "minimum": 0},
+                           "edges_left_out": {"type": "object"}, "sign_conflicts": {"type": "integer", "minimum": 0},
+                           "score_used_as_weight": {"type": "boolean", "const": False},
+                           "unmapped": {"type": "array"},
+                           "storage": {"type": "string", "enum": ["copy", "reference"]},
+                           "manifest": {"type": ["string", "null"]}}},
+        "identifiers": {"type": "object", "required": ["scheme", "unresolved"],
+                        "properties": {"scheme": {"type": "string", "const": "ptmweave"},
+                                       "unresolved": {"type": "array", "items": {
+                                           "type": "object", "required": ["table", "input", "status", "reason"],
+                                           "properties": {"table": {"type": "string", "enum": ["input1", "input3"]},
+                                                          "input": {"type": "string"},
+                                                          "status": {"type": "string", "enum": [
+                                                              "unknown", "isoform", "ambiguous_gene",
+                                                              "residue_mismatch"]},
+                                                          "reason": {"type": "string"}}}}}},
+        "time": {"type": "object", "required": ["input_layout", "input1", "input3"],
+                 "properties": {"input_layout": {"type": "string", "const": "named_times/1"},
+                                "input1": {"$ref": "#/$defs/times"}, "input3": {"$ref": "#/$defs/times"}}},
+        "values": {"type": "object", "required": ["fitted_scale", "input1", "input3"],
+                   "properties": {"fitted_scale": {"type": "string", "const": "linear_fc"},
+                                  "input1": {"$ref": "#/$defs/values"}, "input3": {"$ref": "#/$defs/values"}}},
+        # Only for a run of a study folder: what was read from which sheet, and the sha256 of the folder's files
+        "study": {"type": "object", "required": ["name", "condition", "layers", "files_sha256"],
+                  "properties": {"name": {"type": "string"}, "condition": {"type": "string"},
+                                 "conditions": {"type": "array", "items": {"type": "string"}},
+                                 "layers": {"type": "object"}, "network_storage": {"type": "string"},
+                                 "files_sha256": {"type": "object"}}},
+        "weight_signs": {"type": "object", "required": ["alpha", "beta"],
+                         "properties": {"alpha": {"type": "string"}, "beta": {"type": "string"}}},
         "files": {"type": "array", "items": {"$ref": "#/$defs/file"}},
         "missing": {"type": "array", "items": {"$ref": "#/$defs/reasoned"}},
         "skipped": {"type": "array", "items": {"$ref": "#/$defs/reasoned"}},
@@ -238,6 +301,15 @@ MANIFEST_SCHEMA = {
     },
     "$defs": {
         "sha256": SHA,
+        "times": {"type": "object", "required": ["time_unit", "times", "times_min"],
+                  "properties": {"time_unit": {"type": "string", "enum": ["s", "min", "h"]},
+                                 "times": {"type": "array", "items": {"type": "number"}},
+                                 "times_min": {"type": "array", "items": {"type": "number"}}}},
+        "values": {"type": "object", "required": ["value_type", "baseline", "no_reference"],
+                   "properties": {"value_type": {"type": "string", "enum": ["linear_fc", "log2_fc", "intensity",
+                                                                            "log2_intensity", "mixed"]},
+                                  "baseline": {"type": ["number", "null"]},
+                                  "no_reference": {"type": "array", "items": {"type": "string"}}}},
         "reasoned": {"type": "object", "required": ["item", "reason"],
                      "properties": {"item": {"type": "string"}, "reason": {"type": "string"}}},
         "column": {"type": "object", "required": ["name", "dtype"],
@@ -273,6 +345,13 @@ TABLES_JSON = {
         "Unknown extra columns are allowed within a minor version; removing or retyping a column needs a major "
         "version.",
         "Every file of the bundle is listed in manifest.json with its sha256 and size; unlisted files are errors.",
+        "Identifiers are ptmweave's: a protein (and its gene) is a UniProt accession, a site ACC-RES-POS-ptm. Gene symbols "
+        "are for display only and are never a join key.",
+        "Negative beta values are kept in every start; manifest.weight_signs says what the signs mean.",
+        "A network that may not be redistributed is referenced by sha256 (network_provenance.storage reference); neither "
+        "its files nor input4 are copied.",
+        "provenance/General/multistart_params.npz holds every start's weights as params (rows: starts, columns: the "
+        "workbook's Alpha Values rows, then its Beta Values rows) with start_id; multistart_summary.csv beside it has rank.",
         "Core tables are always present; any other table may be absent only if listed in manifest.missing.",
     ],
 }

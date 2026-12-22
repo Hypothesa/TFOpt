@@ -1,0 +1,646 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/bibymaths/TFOpt/contracts/tfopt/1.1/manifest.schema.json",
+  "title": "TFOpt run bundle manifest, bundle_schema 1.1",
+  "type": "object",
+  "required": [
+    "bundle_schema",
+    "bundle_id",
+    "created_utc",
+    "producer",
+    "workflows",
+    "model",
+    "config",
+    "config_sha256",
+    "parameter_order_sha256",
+    "seeds",
+    "inputs",
+    "source_inputs",
+    "files",
+    "missing",
+    "skipped",
+    "warnings",
+    "network_provenance",
+    "identifiers",
+    "time",
+    "values",
+    "weight_signs"
+  ],
+  "properties": {
+    "bundle_schema": {
+      "type": "string",
+      "const": "1.1"
+    },
+    "bundle_id": {
+      "type": "string",
+      "pattern": "^tfopt-[0-9a-f]{16}$"
+    },
+    "created_utc": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "run_created_utc": {
+      "type": "string"
+    },
+    "producer": {
+      "type": "object",
+      "required": [
+        "tfopt_version",
+        "git_commit"
+      ],
+      "properties": {
+        "tfopt_version": {
+          "type": "string"
+        },
+        "git_commit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "git_branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "git_dirty": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "repository": {
+          "type": "string"
+        },
+        "doi": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bundle_writer_version": {
+          "type": "string"
+        }
+      }
+    },
+    "workflows": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "enum": [
+          "local"
+        ]
+      }
+    },
+    "model": {
+      "type": "object",
+      "required": [
+        "model_id"
+      ],
+      "properties": {
+        "model_id": {
+          "type": "string"
+        },
+        "variant": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "config": {
+      "type": "object",
+      "required": [
+        "method",
+        "n_starts",
+        "jitter_scale",
+        "start_seed",
+        "seed",
+        "prediction_transform",
+        "tf_protein_source",
+        "ms_alignment",
+        "time_points",
+        "ms_time_points",
+        "lower_bound",
+        "upper_bound"
+      ]
+    },
+    "config_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "parameter_order_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "seeds": {
+      "type": "object",
+      "required": [
+        "start_seed",
+        "base_seed",
+        "starts"
+      ],
+      "properties": {
+        "start_seed": {
+          "type": "integer"
+        },
+        "base_seed": {
+          "type": "integer"
+        },
+        "starts": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "selected_start": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "sha256",
+          "copied"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "input1",
+              "input3",
+              "input4"
+            ]
+          },
+          "sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "copied": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "source_inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "sha256",
+          "copied"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "input1",
+              "input3",
+              "data",
+              "ids"
+            ]
+          },
+          "sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "copied": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "network_provenance": {
+      "type": "object",
+      "required": [
+        "format",
+        "ptmweave_version",
+        "input_sha256",
+        "edges_sha256",
+        "edges_file",
+        "files_sha256",
+        "licences",
+        "sources",
+        "edges_used",
+        "edges_left_out",
+        "score_used_as_weight",
+        "storage",
+        "manifest"
+      ],
+      "properties": {
+        "format": {
+          "type": "string",
+          "const": "ptmweave-network/1"
+        },
+        "ptmweave_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "input_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "edges_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "edges_file": {
+          "type": "string",
+          "enum": [
+            "edges.parquet",
+            "edges.csv"
+          ]
+        },
+        "files_sha256": {
+          "type": "object"
+        },
+        "licences": {
+          "type": "object",
+          "required": [
+            "licences",
+            "non_commercial",
+            "no_redistribution"
+          ]
+        },
+        "sources": {
+          "type": "object"
+        },
+        "edges_used": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "edges_left_out": {
+          "type": "object"
+        },
+        "sign_conflicts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "score_used_as_weight": {
+          "type": "boolean",
+          "const": false
+        },
+        "unmapped": {
+          "type": "array"
+        },
+        "storage": {
+          "type": "string",
+          "enum": [
+            "copy",
+            "reference"
+          ]
+        },
+        "manifest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "identifiers": {
+      "type": "object",
+      "required": [
+        "scheme",
+        "unresolved"
+      ],
+      "properties": {
+        "scheme": {
+          "type": "string",
+          "const": "ptmweave"
+        },
+        "unresolved": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "table",
+              "input",
+              "status",
+              "reason"
+            ],
+            "properties": {
+              "table": {
+                "type": "string",
+                "enum": [
+                  "input1",
+                  "input3"
+                ]
+              },
+              "input": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "unknown",
+                  "isoform",
+                  "ambiguous_gene",
+                  "residue_mismatch"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "time": {
+      "type": "object",
+      "required": [
+        "input_layout",
+        "input1",
+        "input3"
+      ],
+      "properties": {
+        "input_layout": {
+          "type": "string",
+          "const": "named_times/1"
+        },
+        "input1": {
+          "$ref": "#/$defs/times"
+        },
+        "input3": {
+          "$ref": "#/$defs/times"
+        }
+      }
+    },
+    "values": {
+      "type": "object",
+      "required": [
+        "fitted_scale",
+        "input1",
+        "input3"
+      ],
+      "properties": {
+        "fitted_scale": {
+          "type": "string",
+          "const": "linear_fc"
+        },
+        "input1": {
+          "$ref": "#/$defs/values"
+        },
+        "input3": {
+          "$ref": "#/$defs/values"
+        }
+      }
+    },
+    "study": {
+      "type": "object",
+      "required": [
+        "name",
+        "condition",
+        "layers",
+        "files_sha256"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "condition": {
+          "type": "string"
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "layers": {
+          "type": "object"
+        },
+        "network_storage": {
+          "type": "string"
+        },
+        "files_sha256": {
+          "type": "object"
+        }
+      }
+    },
+    "weight_signs": {
+      "type": "object",
+      "required": [
+        "alpha",
+        "beta"
+      ],
+      "properties": {
+        "alpha": {
+          "type": "string"
+        },
+        "beta": {
+          "type": "string"
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/file"
+      }
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/reasoned"
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/reasoned"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "times": {
+      "type": "object",
+      "required": [
+        "time_unit",
+        "times",
+        "times_min"
+      ],
+      "properties": {
+        "time_unit": {
+          "type": "string",
+          "enum": [
+            "s",
+            "min",
+            "h"
+          ]
+        },
+        "times": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "times_min": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "values": {
+      "type": "object",
+      "required": [
+        "value_type",
+        "baseline",
+        "no_reference"
+      ],
+      "properties": {
+        "value_type": {
+          "type": "string",
+          "enum": [
+            "linear_fc",
+            "log2_fc",
+            "intensity",
+            "log2_intensity",
+            "mixed"
+          ]
+        },
+        "baseline": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "no_reference": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "reasoned": {
+      "type": "object",
+      "required": [
+        "item",
+        "reason"
+      ],
+      "properties": {
+        "item": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "column": {
+      "type": "object",
+      "required": [
+        "name",
+        "dtype"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "dtype": {
+          "type": "string"
+        },
+        "nullable": {
+          "type": "boolean"
+        }
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": [
+        "path",
+        "sha256",
+        "bytes",
+        "kind"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^(provenance|tables|arrays|resim)/[^/].*$"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "provenance",
+            "table",
+            "array",
+            "resim"
+          ]
+        },
+        "table": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/column"
+          }
+        },
+        "array": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}

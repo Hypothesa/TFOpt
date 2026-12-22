@@ -1,18 +1,15 @@
 from tfopt import api
 from tfopt.bundle import check_bundle
-from tfopt.examples import write_example
+from tfopt.examples import write_example_study
 
-# 1. Inputs: the synthetic example (or your own config.toml / input1.csv / input3.csv / input4.csv)
-config_file = write_example("my-project")
+# 1. Input: the synthetic example study (or your own folder with data.xlsx and network/)
+study = write_example_study("my_study")
 
-# 2. Configure: config.toml plus overrides (or build api.RunConfig(input1=..., input3=..., input4=..., results_dir=...,
-#    time_points=..., ms_time_points=...); the time grids have no default)
-config = api.load_config(config_file, n_starts=4, prediction_transform="clip", plots=False)
+# 2. Configure: every setting has a default; change what you need
+config = api.load_study(study, n_starts=4, prediction_transform="clip", plots=False)
 
 # 3. Check the inputs
-report = api.validate_inputs(config.input1, config.input3, config.input4, ms_time_points=config.ms_time_points,
-                             time_points=config.time_points, tf_protein_source=config.tf_protein_source,
-                             ms_alignment=config.ms_alignment)
+report = api.validate(config)
 print(report.checks[["check", "status", "count"]])
 if not report.ok:
     raise SystemExit("fix the inputs first")

@@ -30,7 +30,7 @@ $$\hat R_j(t)=\max\Big(0,\sum_{i}\alpha_{ji}\big[\beta_{i0}X_i(t)+\sum_s\beta_{i
 
 $X_i$ is the TF's input1 protein row, else its input3 mRNA; $S_{is}$ are its own input1 phosphosites. β may be
 negative within its bounds; padded regulator slots are fixed to zero. The default objective is `loss_type` 5 (MSE plus
-an elastic-net penalty on β) and the default solver is SciPy SLSQP with the constraints and bounds as exact
+an elastic-net penalty on β, scaled to the data) and the default solver is SciPy SLSQP with the constraints and bounds as exact
 constraints and analytic JAX gradients (`scipy-slsqp`), run from 64 seeded starts with jitter 0.10, with feasibility
 and KKT diagnostics. TFOpt shares KinOpt's architecture and developer workflow; its signals, parameters and diagnostics
 are TF-specific. See [TF Optimization](https://bibymaths.github.io/TFOpt/Documentation/tfopt/README.html) and the
@@ -42,44 +42,56 @@ From a clone of the repository, with [Pixi](https://pixi.sh):
 
 ```bash
 pixi install
-pixi run tfopt example my-project                       # a synthetic example project (config.toml and three CSVs)
-pixi run tfopt validate --config my-project/config.toml
-pixi run tfopt run --config my-project/config.toml      # or: pixi run tfopt-local --config my-project/config.toml
+pixi run tfopt example my_study       # a synthetic study folder
+pixi run tfopt validate my_study
+pixi run tfopt run my_study           # results in my_study/results_tfopt
 ```
 
 TFOpt installs three commands: `tfopt` (subcommands `run`, `validate`, `bundle`, `readout`, `figures`, `network`,
-`similarity`, `diagram`, `example`, `app`), `tfopt-local` (the fit with the options of earlier versions) and
-`tfopt-app` (a guided GUI in the browser). The library is `tfopt.api` (`load_config`, `RunConfig`, `validate_inputs`,
+`similarity`, `diagram`, `example`, `ids-input`, `convert-input4`, `app`), `tfopt-local` (the fit with the options of earlier versions) and
+`tfopt-app` (a guided GUI in the browser). The library is `tfopt.api` (`load_study`, `load_config`, `RunConfig`, `validate_inputs`,
 `run`, `read_results`). See [Command line](https://bibymaths.github.io/TFOpt/Documentation/cli.html).
 
-A run reads one `config.toml`: the one given with `--config`, else `TFOPT_CONFIG`, else the clone's. Paths resolve
+The input is one folder, the study folder of PhosKinTime:
+
+- `data.xlsx`: sheets `mrna`, `protein` and `phospho` with one column per time, and `meta` with the time unit and the kind of
+  value of each sheet (TFOpt assumes neither).
+- `network/`: a [ptmweave](https://github.com/bibymaths/ptmweave) network; its `tf->gene` edges are fitted.
+- `tfopt.toml` (optional): settings, in a `[tfopt]` table.
+
+See [Inputs](https://bibymaths.github.io/TFOpt/Documentation/inputs.html).
+
+### Separate files
+
+Instead of a folder, a run can read one `config.toml` that names separate files: the one given with `--config`, else `TFOPT_CONFIG`, else the clone's. Paths resolve
 relative to that file. The shipped `config.toml` points at user-supplied inputs in `data/`; it never substitutes the
 tutorial data.
 
 - `input1`: TF protein and phosphosite series: `GeneID`, `Psite`, then one column per MS time point. The empty-Psite
   row is the TF's protein series and `S_`/`T_`/`Y_` rows are its phosphosites. A TF without a protein row falls back
   to its input3 mRNA (logged); a TF with neither is excluded with its edges (logged).
-- `input3`: mRNA series: `GeneID`, then one column per RNA time point.
-- `input4`: regulation edges: `Source` TF, `Target` mRNA.
+- `input3`: mRNA series: `GeneID`, then one column per RNA time point; these are the fit times.
+- `network`: a [ptmweave](https://github.com/bibymaths/ptmweave) network folder; its `tf->gene` edges are fitted. A former
+  `input4.csv` is converted once with `tfopt convert-input4`.
 
-The time grids are part of the configuration and have no default: `[tfopt] time_points` (RNA times of input3's
-columns, the fit times) and `ms_time_points` (MS times of input1's columns). input1 series are taken at the RNA times by
-actual time.
+Time columns are named by their time (`0`, `0.5`, `4`), and `time_unit` and `value_type` must be declared: TFOpt assumes
+neither. `GeneID` holds UniProt accessions, or names that `ids` (from `ptmweave map --key`) maps to them. input1 series are
+taken at the RNA times by actual time. See [Inputs](https://bibymaths.github.io/TFOpt/Documentation/inputs.html).
 
-Results go to `paths.results_dir`: the workbook `tfopt_results.xlsx` (Alpha Values, Beta Values with `Source`,
-Residuals, Observed, Estimated, Optimization Results, KKT Diagnostics, KKT Multipliers, Prediction Check), `multistart_summary.csv`,
+Results go to the results folder: the workbook `tfopt_results.xlsx` (Alpha Values, Beta Values with `Source`,
+Residuals, Observed, Estimated, Optimization Results, KKT Diagnostics, KKT Multipliers, Prediction Check, Entities, Metadata), `multistart_summary.csv`,
 `multistart_params.npz`, `diagnostics.json`, `run_config.json`, fit plots, fit-analysis figures, LaTeX tables,
 `report.html` and the run bundle `<results>.tfopt.zip`. Use a new results folder for each run.
 
 | Setting | Default |
 |---|---|
-| `method` | `scipy-slsqp` (exact constraints). The JAXopt methods (`lbfgsb`, `projected-gradient`, `non-negative`, `unconstrained`) are approximate for the production problem |
+| `method` | `scipy-slsqp` (exact constraints). The JAXopt methods (`lbfgsb`, `projected-gradient`, `non-negative`, `unconstrained`) are approximate: they may stop before the optimum when the problem is ill-conditioned |
 | `n_starts`, `jitter_scale` | 64, 0.10 |
 | `seed`, `start_seed` | 123, 0 |
 | `loss_type` | 5 (elastic net) |
 | β bounds | −4, 4 |
 | `tf_protein_source`, `ms_alignment` | `protein_then_mrna`, `by_time` |
-| `time_points`, `ms_time_points` | required, no default |
+| `network`, `time_unit`, `value_type` | required, no default |
 
 See the [Configuration Reference](https://bibymaths.github.io/TFOpt/Documentation/configuration.html).
 

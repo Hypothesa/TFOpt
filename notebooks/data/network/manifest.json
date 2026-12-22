@@ -1,0 +1,45 @@
+{
+ "format": "ptmweave-network/1",
+ "ptmweave_version": "none (written by tfopt convert-input4)",
+ "created": "2026-12-22T15:14:52+00:00",
+ "input": {
+  "file": "input4.csv",
+  "sha256": "d972c10afa8347705e174336c59ca4448964444ce7de6a011906f9dc1f0fcd6a",
+  "rows": 8
+ },
+ "sources": {
+  "input4": {
+   "title": "legacy TFOpt input4 table",
+   "status": "on",
+   "version": null,
+   "licence": "BSD-3-Clause (invented toy data)",
+   "licence_url": "",
+   "non_commercial": false,
+   "redistribution": "yes",
+   "files": [],
+   "citation": "",
+   "score_kind": "none",
+   "score_range": null
+  }
+ },
+ "filters": {
+  "sources": [
+   "input4"
+  ]
+ },
+ "unmapped": [],
+ "licences": {
+  "licences": [
+   "BSD-3-Clause (invented toy data)"
+  ],
+  "non_commercial": false,
+  "no_redistribution": false,
+  "notes": [
+   "Converted from a legacy input4 table. Its evidence is not recorded (evidence_class says curated because format v1 needs a class)."
+  ]
+ },
+ "counts": {
+  "nodes": 8,
+  "edges": 8
+ }
+}

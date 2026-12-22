@@ -53,6 +53,7 @@ non-converged fits never count as validation success.
 | `tests/test_packaging.py` | Dependencies, distribution layout and version |
 | `tests/test_repository.py` | Generated folders are ignored by git |
 | `tests/test_docs_tutorials.py` | Every notebook is a page of the docs navigation; the docs build renders the tutorials first; the rendered tutorials are not tracked |
+| `tests/test_ecosystem_inputs.py` | Declared times, units and value types; canonical ids and unresolved entities; ptmweave networks (its invented `example_network`), signs and scores; the input4 converter; every start; bundles by copy and by reference |
 | `tests/test_docs_assets.py` | The brand marks are the output of `tools/build_brand.py` and use no font outlines; the site's logo, favicon, footer and navigation; no page refers to removed pages, scripts or the dashboard, or presents a default time grid |
 | `tests/test_use_cases.py` | The three use cases of the docs (`docs/examples/`) run as published on the synthetic example |
 
@@ -94,3 +95,15 @@ exhausts its iteration budget reports failure.
 **Limits.** No production biological dataset and no macOS runtime were validated with these runs. Local convergence
 does not prove global optimality or unique identifiability; MAE/L1 and the clip are nonsmooth. JAXopt prints an
 upstream maintenance deprecation warning, and the retained plotting methods emit upstream Matplotlib/Seaborn warnings.
+
+## The three tools together
+
+`tests/fixtures/ecosystem_study/` is one invented study on ptmweave's example network. KinOpt's repository holds the same
+files. `tools/ecosystem_check.py` runs KinOpt, TFOpt and PhosKinTime on it, each in its own environment. It checks that they
+read the same numbers, and that PhosKinTime accepts both bundles and refuses those of another network. It is not part of the
+test suite, because it needs all three installations.
+
+`tests/fixtures/ecosystem_study_2/` is the second one, run with `--study ecosystem_study_2`. It has sites and genes with several
+regulators, a repressor, and kinases without data, so that the tools can differ. `tests/fixtures/make_ecosystem_study_2.py` lists
+the weights behind its curves and what each tool should do. The script then also compares the kinase edges each tool kept with
+what the reports say, and the weights in PhosKinTime's model with those in the two bundles.

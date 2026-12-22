@@ -26,7 +26,7 @@ def analysis_config(conf=None):
 def read_table(source):
     if isinstance(source, pd.DataFrame):
         return source.copy(deep=True)
-    return pd.read_csv(io.BytesIO(source) if isinstance(source, bytes) else source)
+    return pd.read_csv(io.BytesIO(source) if isinstance(source, bytes) else source, float_precision='round_trip')
 
 
 def require_columns(frame, columns, name):
@@ -52,7 +52,7 @@ def identifiers(frame, columns, name):
 
 
 def time_grid(frame, configured=None):
-    """Resolve xN ordinal columns against RNA times, or validate literal time headers."""
+    """Columns named by their time (TFOpt >= 0.3), or the x1..xN of older workbooks against the RNA times."""
     require_columns(frame, ['mRNA'], 'Time-series sheet')
     columns = [c for c in frame.columns if c != 'mRNA']
     if not columns:
@@ -165,6 +165,7 @@ def workbook_signals(input1, beta, observed, rna_times, input3=None, ms_time_poi
     unavailable; without input1 nothing is reconstructed.
     """
     from tfopt.processing.tfseries import align_to_rna
+    from tfopt.processing.timecols import grid_minutes, time_columns
     if input1 is None:
         return {}, {}
     raw = read_table(input1)
@@ -172,10 +173,14 @@ def workbook_signals(input1, beta, observed, rna_times, input3=None, ms_time_poi
     columns = [c for c in raw.columns if c not in ('GeneID', 'Psite')]
     if not columns:
         raise ValueError('input1 has no time-series columns')
-    if ms_time_points is None:
-        raise ValueError('input1 signals need the configured MS time grid (ms_time_points); '
-                         'TFOpt has no built-in time grid')
-    ms = ms_time_points
+    if all(re.fullmatch(r'x[1-9]\d*', str(c)) for c in columns):  # the inputs of a TFOpt <= 0.2 run
+        if ms_time_points is None:
+            raise ValueError('x1..xN columns need the MS times of the run (ms_time_points); '
+                             'TFOpt has no built-in time grid')
+        ms = ms_time_points
+    else:
+        ms = grid_minutes(columns, (), what='input1')
+        time_columns(columns, (), grid=ms_time_points, what='input1')  # refuses times other than the run's
     if raw['GeneID'].isna().any() or raw['GeneID'].astype(str).str.strip().eq('').any():
         raise ValueError('input1 has a missing TF identifier')
     raw['GeneID'] = raw['GeneID'].astype(str).str.strip()

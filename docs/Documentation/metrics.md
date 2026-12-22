@@ -9,7 +9,7 @@ evaluate TF-regulation fits.
 
 With residuals $r_{jt} = R_{jt} - \hat R_{jt}$ (observed minus transformed prediction) over the $N$ entries of all
 targets $j$ and RNA time points $t$, and β the vector of all β (`tfopt/local/objfn/minfn.py`; the mean and the
-constants are those of the original implementation):
+constants, but not $s$, are those of the original implementation):
 
 | `loss_type` | Objective |
 |---|---|
@@ -18,8 +18,13 @@ constants are those of the original implementation):
 | 2 (soft L1) | $\frac{1}{N} \sum_{j,t} 2\big(\sqrt{1 + r_{jt}^2} - 1\big)$ |
 | 3 (Cauchy) | $\frac{1}{N} \sum_{j,t} \log\big(1 + r_{jt}^2\big)$ |
 | 4 (arctan) | $\frac{1}{N} \sum_{j,t} \arctan\big(r_{jt}^2\big)$ |
-| 5 (elastic net, default) | $\frac{1}{N} \sum_{j,t} r_{jt}^2 + 10^{-6}\lVert\beta\rVert_1 + 10^{-6}\lVert\beta\rVert_2^2$ |
-| 6 (Tikhonov) | $\frac{1}{N} \sum_{j,t} r_{jt}^2 + 10^{-6}\lVert\beta\rVert_2^2$ |
+| 5 (elastic net, default) | $\frac{1}{N} \sum_{j,t} r_{jt}^2 + s\,\big(10^{-6}\lVert\beta\rVert_1 + 10^{-6}\lVert\beta\rVert_2^2\big)$ |
+| 6 (Tikhonov) | $\frac{1}{N} \sum_{j,t} r_{jt}^2 + s\,10^{-6}\lVert\beta\rVert_2^2$ |
+
+$s$ is the variance over time of the observed series, averaged over the targets. It scales the penalty to the data, so that
+the weights do not depend on how large the changes are. This is `loss_version` 2. Runs that record no `loss_version` in
+`diagnostics.json` have $s = 1$: there, small fold changes pulled β towards smaller values. The scale of a run is `penalty_scale`.
+`loss_type` 0 has no penalty.
 
 Losses 1 and 5 are nonsmooth (see [Configuration](configuration.md#solver-methods-method)). Any other `loss_type` is
 rejected.

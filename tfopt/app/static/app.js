@@ -3,10 +3,13 @@
 
 const TOKEN = new URLSearchParams(location.search).get('token') || '';
 const STEPS = ['inputs', 'validation', 'configuration', 'run', 'results'];
-const ROLES = ['input1', 'input3', 'input4'];
-const GRIDS = ['ms_time_points', 'time_points'];
+const ROLES = ['input1', 'input3', 'network'];
+const OPTIONAL = ['ids'];
+const REQUIRED = ['time_unit', 'value_type'];
+const DECLARATIONS = [...REQUIRED, 'baseline'];
+const CHOICES = { time_unit: ['min', 's', 'h'], value_type: ['linear_fc', 'log2_fc', 'intensity', 'log2_intensity'] };
 const LABELS = {
-  ms_time_points: 'MS grid: input1 columns (min)', time_points: 'RNA grid: input3 columns (min)',
+  time_unit: 'Time unit', value_type: 'Kind of value', baseline: 'Baseline (intensities only)',
   method: 'Solver', n_starts: 'Starts', prediction_transform: 'Prediction transform', loss_type: 'Loss',
   lower_bound: 'β lower bound', upper_bound: 'β upper bound', tf_protein_source: 'TF protein source',
   ms_alignment: 'MS alignment', jitter_scale: 'Jitter of the starts', start_seed: 'Seed of the starting values',
@@ -17,8 +20,9 @@ const LABELS = {
   report: 'HTML report and folders',
 };
 const HELP = {
-  ms_time_points: 'one time per input1 column x1, x2, …; required',
-  time_points: 'one time per input3 column x1, x2, …; required',
+  time_unit: 'unit of the time columns: min, s or h; required. Per file: input1=min, input3=h',
+  value_type: 'linear_fc, log2_fc, intensity or log2_intensity; required. Per file: input1=log2_fc, input3=linear_fc',
+  baseline: 'reference time of an intensity, in the unit of its file',
   method: 'scipy-slsqp: exact constraints (default); the others are JAXopt methods',
   n_starts: 'starts of the multistart; the best accepted one is kept',
   prediction_transform: 'clip = max(0, x) (default); none = x; softplus = log(1 + exp(x))',
@@ -89,15 +93,15 @@ function stats(target, pairs) {
     el('div', { class: 'v' }, typeof v === 'string' ? v : fmt(v)))));
 }
 
-const inputsReady = () => ROLES.every((r) => state.uploaded[r]);
-const gridsReady = () => GRIDS.every((g) => Array.isArray(state.settings[g]) && state.settings[g].length > 0);
+const inputsReady = () => state.uploaded.study || ROLES.every((r) => state.uploaded[r]);
+const declared = () => state.uploaded.study || REQUIRED.every((g) => String(state.settings[g] || '').trim() !== '');
 
 // ------------------------------------------------------------------------------------------------ steps
 
 function reachable(step) {
   switch (step) {
     case 'inputs': return true;
-    case 'validation': return inputsReady() && gridsReady();
+    case 'validation': return inputsReady() && declared();
     case 'configuration': return state.validated;
     case 'run': return state.run !== null;
     case 'results': return state.runState === 'done';
@@ -110,7 +114,7 @@ function go(step) {
   state.step = step;
   for (const s of $$('[data-panel]')) s.hidden = s.dataset.panel !== step;
   if (step === 'configuration') renderConfig();
-  if (step === 'inputs') renderGrids();
+  if (step === 'inputs') renderDeclarations();
   renderSteps();
   if (step === 'results') loadResults();
 }
@@ -123,7 +127,7 @@ function renderSteps() {
     b.classList.toggle('complete', STEPS.indexOf(s) < STEPS.indexOf(state.step) && reachable(s));
     if (s === state.step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
   }
-  $('#to-validation').disabled = !(inputsReady() && gridsReady());
+  $('#to-validation').disabled = !(inputsReady() && declared());
 }
 
 // ----------------------------------------------------------------------------------------------- inputs
@@ -137,8 +141,19 @@ function markUploaded(role, path, text) {
 function applyLoaded(settings) {
   state.loaded = { ...settings };
   state.settings = { ...structuredClone(state.defaults.values), ...structuredClone(settings) };
-  renderGrids();
+  $('#condition').value = state.settings.condition || '';
+  renderDeclarations();
   renderConfig();
+}
+
+// A study folder replaces the separate files, and a separate file replaces the study folder.
+function clearOther(role) {
+  const others = role === 'study' ? [...ROLES, ...OPTIONAL, 'config'] : role === 'config' ? [] : ['study'];
+  for (const r of others) {
+    delete state.uploaded[r];
+    $(`[data-status="${r}"]`).textContent = '';
+    $(`#drop-${r}`).classList.remove('has');
+  }
 }
 
 async function upload(input) {
@@ -151,9 +166,10 @@ async function upload(input) {
   try {
     const r = await api(`/api/upload?role=${role}&filename=${encodeURIComponent(file.name)}`,
       { method: 'POST', raw: file });
+    clearOther(role);
     markUploaded(role, r.path, `${file.name} → ${r.path} (${r.bytes.toLocaleString()} bytes)`);
-    if (r.settings) applyLoaded(r.settings);
-    msg('#inputs-msg', r.settings ? 'ok' : '', r.settings ? 'Settings and time grids read from config.toml.' : '');
+    if (r.settings || role === 'study') applyLoaded(r.settings || {});
+    msg('#inputs-msg', r.settings ? 'ok' : '', r.settings ? 'Settings read.' : '');
   } catch (e) {
     delete state.uploaded[role];
     status.textContent = '';
@@ -163,13 +179,15 @@ async function upload(input) {
   renderSteps();
 }
 
-async function useExample() {
+async function useExample(files) {
   state.validated = false;
   try {
-    const r = await api('/api/example', { method: 'POST', body: {} });
-    for (const role of ROLES) markUploaded(role, r.files[role], `example → ${r.files[role]}`);
+    const r = await api('/api/example', { method: 'POST', body: { files } });
+    clearOther('study');
+    clearOther('input1');
+    for (const role of Object.keys(r.files)) markUploaded(role, r.files[role], `example → ${r.files[role]}`);
     applyLoaded(r.settings);
-    msg('#inputs-msg', 'ok', 'The example inputs and its settings (time grids included) are loaded.');
+    msg('#inputs-msg', 'ok', 'The example inputs and its settings are loaded.');
   } catch (e) {
     msg('#inputs-msg', 'error', e.message);
   }
@@ -178,25 +196,20 @@ async function useExample() {
 
 function gridText(v) { return Array.isArray(v) ? v.join(', ') : ''; }
 
-function parseGrid(raw) {
-  const parts = raw.split(',').map((x) => x.trim()).filter((x) => x !== '');
-  const nums = parts.map(Number);
-  return nums.some((x) => Number.isNaN(x)) ? null : nums;
-}
-
-function renderGrids() {
+function renderDeclarations() {
   if (!state.defaults) return;
-  $('#grids').replaceChildren(...GRIDS.map((name) => {
-    const input = el('input', { name, type: 'text', value: gridText(state.settings[name]),
-      placeholder: 'e.g. 0, 0.5, 1, 2, 4', 'aria-required': 'true' });
+  $('#declarations').replaceChildren(...DECLARATIONS.flatMap((name) => {
+    const required = REQUIRED.includes(name);
+    const input = el('input', { name, type: 'text', value: state.settings[name] ?? '', list: `choices-${name}`,
+      placeholder: required ? CHOICES[name].join(', ') : 'e.g. 0', 'aria-required': String(required) });
     input.addEventListener('input', () => {
-      const v = parseGrid(input.value);
-      state.settings[name] = v || [];
+      state.settings[name] = input.value.trim();
       state.validated = false;
-      input.setCustomValidity(v ? '' : 'numbers separated by commas');
       renderSteps();
     });
-    return el('label', {}, LABELS[name], input, el('span', { class: 'hint' }, HELP[name]));
+    const label = el('label', {}, LABELS[name], input, el('span', { class: 'hint' }, HELP[name]));
+    return required ? [label, el('datalist', { id: `choices-${name}` }, CHOICES[name].map((c) => el('option', { value: c })))]
+      : [label];
   }));
 }
 
@@ -217,7 +230,7 @@ async function validate() {
       ['Targets to fit', `${fmt(c.targets_used)} of ${fmt(c.targets)}`], ['TFs', c.tfs],
       ['TFs: protein row', c.tfs_protein], ['TFs: mRNA', c.tfs_mrna], ['TFs: first site', c.tfs_first_site],
       ['TFs excluded', c.tfs_excluded], ['TF → target edges', `${fmt(c.edges_used)} of ${fmt(c.edges)}`],
-      ['input1 rows', c.input1_rows], ['input3 rows', c.input3_rows], ['input4 rows', c.input4_rows],
+      ['input1 rows', c.input1_rows], ['input3 rows', c.input3_rows], ['network edges', c.input4_rows],
     ]);
     const idx = Object.fromEntries(r.checks.columns.map((n, i) => [n, i]));
     $('#checks').replaceChildren(table(['Status', 'Check', 'Count', 'Detail'],
@@ -231,7 +244,7 @@ async function validate() {
     }
     state.validated = r.ok;
     if (r.ok) msg('#validation-msg', 'ok', 'The inputs pass every check (warnings are listed above).');
-    else msg('#validation-msg', 'error', 'Fix the errors above (files or time grids) and check again.');
+    else msg('#validation-msg', 'error', 'Fix the errors above (files or declarations) and check again.');
   } catch (e) {
     msg('#validation-msg', 'error', e.message);
   }
@@ -270,7 +283,6 @@ function readField(name, input) {
   else if (Array.isArray(def)) state.settings[name] = parseGrid(raw) || [];
   else if (typeof def === 'number') state.settings[name] = Number(raw);
   else state.settings[name] = raw;
-  if (GRIDS.includes(name)) renderGrids();
 }
 
 function renderConfig() {
@@ -283,7 +295,7 @@ function renderConfig() {
 function changedSettings() {
   const out = {};
   for (const [k, v] of Object.entries(state.settings)) {
-    if (GRIDS.includes(k) || JSON.stringify(v) !== JSON.stringify(state.defaults.values[k])) out[k] = v;
+    if (JSON.stringify(v) !== JSON.stringify(state.defaults.values[k])) out[k] = v;
   }
   return out;
 }
@@ -403,7 +415,11 @@ async function init() {
   for (const b of $$('#steps button')) b.addEventListener('click', () => go(b.dataset.step));
   for (const b of $$('[data-goto]')) b.addEventListener('click', () => go(b.dataset.goto));
   for (const i of $$('input[type=file]')) i.addEventListener('change', () => upload(i));
-  $('#example').addEventListener('click', useExample);
+  $('#example').addEventListener('click', () => useExample(false));
+  $('#example-files').addEventListener('click', () => useExample(true));
+  $('#condition').addEventListener('input', (e) => {
+    state.settings.condition = e.target.value.trim(); state.validated = false; renderSteps();
+  });
   $('#to-validation').addEventListener('click', () => { go('validation'); validate(); });
   $('#to-configuration').addEventListener('click', () => go('configuration'));
   $('#reset').addEventListener('click', () => { applyLoaded(state.loaded); });
@@ -417,10 +433,10 @@ async function init() {
     state.settings = structuredClone(s.defaults.values);
     for (const f of s.files) {
       const role = f.replace(/^inputs\//, '').replace(/\.(csv|toml)$/, '');
-      if (ROLES.includes(role)) markUploaded(role, f, `${f} (already in the working folder)`);
+      if (ROLES.includes(role) || OPTIONAL.includes(role)) markUploaded(role, f, `${f} (already in the working folder)`);
       else if (role === 'config') $('[data-status="config"]').textContent = `${f} is in the working folder; upload it again to load its settings`;
     }
-    renderGrids();
+    renderDeclarations();
     renderConfig();
   } catch (e) {
     msg('#inputs-msg', 'error', e.message);

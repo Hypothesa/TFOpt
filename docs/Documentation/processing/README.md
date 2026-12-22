@@ -12,8 +12,12 @@ distribution ships `tfopt.processing`).
 tfopt/processing/
 ├── __init__.py
 ├── cleanup.py
+├── ids.py
 ├── map.py
-└── tfseries.py
+├── prepare.py
+├── ptmweave_net.py
+├── tfseries.py
+└── timecols.py
 ```
 
 ---
@@ -24,11 +28,22 @@ tfopt/processing/
 |---|---|---|
 | `input1` | `GeneID`, `Psite`, one column per MS time point | TF protein and phosphosite series. The row with an empty `Psite` is the TF's protein series; rows with `S_`/`T_`/`Y_` sites are its phosphosites |
 | `input3` | `GeneID`, one column per RNA time point | mRNA series: the targets, and the mRNA fallback of a TF without a protein row |
-| `input4` | `Source`, `Target` | Regulation edges: TF → target mRNA |
+| `network` | ptmweave network folder | Regulation edges: the `tf->gene` edges, TF → target mRNA |
 
-The column times are given by `ms_time_points` (input1) and `time_points` (input3) of the configuration; TFOpt has no
-built-in time grid. `tfopt validate` (library: `tfopt.api.validate_inputs`) checks the three files against them before
-a run. Use the tutorial data (`notebooks/data/`) or `tfopt example` as schema examples.
+Time columns are named by their time; the time unit and the kind of value are declared ([Inputs](../inputs.md)).
+`tfopt validate` (library: `tfopt.api.validate`) checks the inputs before a run. Use the tutorial data
+(`notebooks/data/`) or `tfopt example` as examples.
+
+---
+
+## Reading the declared inputs
+
+- `tfopt.processing.timecols` parses time headers, refuses `x1 … xN` and converts units to minutes.
+- `tfopt.processing.ids` parses canonical ids, writes the entity table for `ptmweave map` and reads its output.
+- `tfopt.processing.ptmweave_net` reads a `ptmweave-network/1` folder, selects its `tf->gene` edges and converts a former
+  `input4.csv`.
+- `tfopt.processing.prepare` puts these together: `prepare_inputs` returns the tables the model reads (canonical ids,
+  minutes, linear fold changes, edges) with a record of every conversion and of the entities left out.
 
 ---
 
@@ -64,4 +79,5 @@ Selects each TF's base series and sites (T6, [design note](../tfopt/tf_series.md
 
 ## Outputs
 
-`tfopt.processing` writes no files: it returns tables and arrays to `tfopt.local` and `tfopt.api`.
+`tfopt.processing` returns tables and arrays to `tfopt.local` and `tfopt.api`. A run writes the prepared tables to
+`<results>/inputs/`; `convert_input4` writes a network folder.

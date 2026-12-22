@@ -6,6 +6,30 @@ All notable changes to **TFOpt** are documented here. Release notes for users ar
 This changelog is generated from the Git history with [git-cliff](https://git-cliff.org).
 
 
+## 0.3.0 - 2026-12-22
+
+
+### Added
+
+- Read input time columns named by their time, as well as positional x1..xN
+- Declared inputs, canonical ids, ptmweave networks and bundle contract 1.1 (**breaking**)
+- `tfopt run STUDY` reads a PhosKinTime study folder as its one input
+- Settings from the study's tfopt.toml, shared network hash and the study shared with KinOpt
+
+### Fixed
+
+- Scale the penalty of the default loss to the data; general wording (**breaking**)
+
+### Documentation
+
+- TFOpt's Zenodo DOI in CITATION.cff, the README and the docs
+- Release notes and metadata for 0.3.0; stale statements in the docs
+
+### Tests
+
+- Second study shared with KinOpt, where the three tools can differ
+- Ecosystem_study_2 with phoskintime's k_basal prior from the design bounds; more end-to-end checks
+
 ## 0.2.0 - 2026-11-30
 
 
@@ -41,6 +65,8 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - Fix T6/T6c: TF base series from the protein row, aligned by actual time
 - An installed package fails on a run because the loader read the clone's config.toml
 - Pip install tfopt lacks Jinja2, so a default run fails writing the LaTeX tables
+- The release workflow could not build the package (build-package not in the publish environment)
+- Pip install tfopt fails on Python 3.14+ (pyarrow <20 has no wheels there)
 
 ### Changed
 
@@ -131,5 +157,6 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 - **release:** Changelog for 0.2.0
 - **release:** Changelog for 0.2.0 (regenerated)
 - Release notes 0.2.0: prediction check, no-accepted warning, app --config, clean exit
+- **release:** Changelog for 0.2.0 (regenerated)
 - **release:** Changelog for 0.2.0 (regenerated)
 

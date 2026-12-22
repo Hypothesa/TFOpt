@@ -1,0 +1,10 @@
+protein,gene,residue,position,ptm
+KINA,,,,
+Q9ZZA1,KINA,,,
+Q9ZZB2,,S,8,phospho
+Q9ZZB2,,T,13,phospho
+Q9ZZB2,SUBB,,,
+Q9ZZC3,,S,20,phospho
+Q9ZZC3,TFC,,,
+SUBB,,,,
+TFC,,,,

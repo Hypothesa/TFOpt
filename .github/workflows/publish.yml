@@ -55,7 +55,7 @@ jobs:
           /tmp/smoke/bin/pip install --quiet dist/*.whl
           cd /tmp && /tmp/smoke/bin/tfopt --version
           /tmp/smoke/bin/tfopt example /tmp/smoke-project
-          /tmp/smoke/bin/tfopt validate --config /tmp/smoke-project/config.toml
+          /tmp/smoke/bin/tfopt validate /tmp/smoke-project
 
       - name: Keep the distributions for the PyPI job
         uses: actions/upload-artifact@v4

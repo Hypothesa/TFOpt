@@ -1,0 +1,69 @@
+{
+ "format": "ptmweave-network/1",
+ "ptmweave_version": "0.2.0",
+ "created": "2026-01-01T00:00:00+00:00",
+ "input": {
+  "file": "entities.csv",
+  "sha256": "2058083d669637173543ea3017b02332060700f3fa2715058286a47bd52b43e4",
+  "rows": 4
+ },
+ "sources": {
+  "omnipath": {
+   "title": "OmniPath (invented example rows)",
+   "status": "on",
+   "version": "example-1",
+   "licence": "CC BY 4.0",
+   "licence_url": "https://omnipathdb.org/info",
+   "non_commercial": false,
+   "redistribution": "per-resource",
+   "files": [],
+   "citation": "invented example data; cite nothing",
+   "score_kind": "count",
+   "score_range": [
+    0,
+    null
+   ]
+  },
+  "ptmcode": {
+   "title": "PTMcode 2 (invented example rows)",
+   "status": "opt-in",
+   "version": "example-1",
+   "licence": "CC BY-NC-SA 3.0",
+   "licence_url": "https://ptmcode.embl.de/data.cgi",
+   "non_commercial": true,
+   "redistribution": "share-alike",
+   "files": [],
+   "citation": "invented example data; cite nothing",
+   "score_kind": "none",
+   "score_range": null
+  }
+ },
+ "filters": {
+  "sources": [
+   "omnipath",
+   "ptmcode"
+  ],
+  "expand": "upstream:1"
+ },
+ "unmapped": [
+  {
+   "entity": "NOPE1",
+   "reason": "not found in the mapping table"
+  }
+ ],
+ "licences": {
+  "licences": [
+   "CC BY 4.0",
+   "CC BY-NC-SA 3.0"
+  ],
+  "non_commercial": true,
+  "no_redistribution": false,
+  "notes": [
+   "Invented example network. The licence entries exist to test licence handling."
+  ]
+ },
+ "counts": {
+  "nodes": 7,
+  "edges": 7
+ }
+}

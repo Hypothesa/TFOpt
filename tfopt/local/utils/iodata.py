@@ -6,17 +6,18 @@ from tfopt.local.config import constants as _constants  # settings are read on u
 
 def min_max_normalize(df, custom_max=None):
     """
-    Row-wise (per-sample) min-max normalize time-series columns starting with 'x'.
+    Row-wise (per-sample) min-max normalize the time columns.
 
     Args:
-        df (pd.DataFrame): Input DataFrame with time-series columns (x1-xN).
+        df (pd.DataFrame): Input DataFrame with time columns named by their time.
         custom_max (float, optional): If given, used as max for all rows.
 
     Returns:
         pd.DataFrame: Normalized DataFrame with same shape.
     """
     df = df.copy()
-    time_cols = [col for col in df.columns if col.startswith("x")]
+    from tfopt.processing.timecols import time_columns
+    time_cols = time_columns(df.columns, ("GeneID", "Psite"))
     data = df[time_cols].to_numpy(dtype=float)
 
     row_min = np.min(data, axis=1, keepdims=True)
@@ -34,7 +35,8 @@ def min_max_normalize(df, custom_max=None):
 
 def load_expression_data(filename=None):
     """
-    Loads gene expression (mRNA) data.
+    Loads gene expression (mRNA) data in the model's form (linear fold changes, times in minutes), as
+    ``tfopt.processing.prepare`` writes it.
 
     Args:
         filename (str): Path to the CSV file containing mRNA data.
@@ -44,14 +46,15 @@ def load_expression_data(filename=None):
         - expression_matrix: Matrix of gene expression data (numpy array).
         - time_cols: List of time columns (excluding "GeneID").
     """
-    df = pd.read_csv(_constants.INPUT3 if filename is None else filename)
+    df = pd.read_csv(_constants.INPUT3 if filename is None else filename, float_precision='round_trip')
     from tfopt.processing.cleanup import validate_timeseries
     validate_timeseries(df, ["GeneID"])
     # Normalize for high unscaled variability
     # Exists often
     # df = min_max_normalize(df)
     gene_ids = df["GeneID"].astype(str).tolist()
-    time_cols = [col for col in df.columns if col != "GeneID"]
+    from tfopt.processing.timecols import time_columns
+    time_cols = time_columns(df.columns, ("GeneID",), what="input3")
     expression_matrix = df[time_cols].to_numpy(dtype=float)
     return gene_ids, expression_matrix, time_cols
 
@@ -79,9 +82,10 @@ def load_tf_protein_data(filename=None, *, expression_file=None, source=None, ms
     """
     from tfopt.processing.cleanup import validate_timeseries
     from tfopt.processing.tfseries import build_tf_series
-    expr = pd.read_csv(_constants.INPUT3 if expression_file is None else expression_file)
+    expr = pd.read_csv(_constants.INPUT3 if expression_file is None else expression_file,
+                       float_precision='round_trip')
     validate_timeseries(expr, ["GeneID"])
-    df = pd.read_csv(_constants.INPUT1 if filename is None else filename)
+    df = pd.read_csv(_constants.INPUT1 if filename is None else filename, float_precision='round_trip')
     validate_timeseries(df, ["GeneID", "Psite"])
     # Normalize for high unscaled variability
     # Exists often

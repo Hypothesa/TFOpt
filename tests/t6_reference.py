@@ -38,6 +38,16 @@ def shipped_data_dir():
     return root
 
 
+def named_copies(source, folder):
+    """Copies of the shipped inputs with x1..xN renamed to their times (`phoskintime convert-times`), values kept."""
+    for name, times in (('input1', MS_TIMES), ('input3', RNA_TIMES), ('input4', None)):
+        frame = pd.read_csv(source / f'{name}.csv')
+        if times is not None:
+            frame = frame.rename(columns={f'x{i}': f'{t:g}' for i, t in enumerate(times, 1)})
+        frame.to_csv(folder / f'{name}.csv', index=False)
+    return folder
+
+
 def at_rna_times(values, ms_times, rna_times, alignment):
     values = np.asarray(values, dtype=float)
     if alignment == 'legacy_position':

@@ -6,13 +6,13 @@ import pytest
 yaml = pytest.importorskip("yaml")
 ROOT = Path(__file__).resolve().parents[1]
 CONCEPT_DOI = "10.5281/zenodo.24690567"
-V0_2_0_DOI = "10.5281/zenodo.24690568"  # the version DOI of the release CITATION.cff describes
+V0_2_0_DOI = "10.5281/zenodo.24690568"  # version DOI of 0.2.0; that of 0.3.0 exists after its release
 
 
 def test_citation_cff_has_the_doi():
     cff = yaml.safe_load((ROOT / "CITATION.cff").read_text())
     assert cff["doi"] == CONCEPT_DOI
-    assert cff["version"] == "0.2.0"
+    assert cff["version"] == "0.3.0"
     assert {"type": "doi", "value": CONCEPT_DOI, "description": "TFOpt (all versions)"} in cff["identifiers"]
     assert {"type": "doi", "value": V0_2_0_DOI, "description": "TFOpt 0.2.0"} in cff["identifiers"]
 

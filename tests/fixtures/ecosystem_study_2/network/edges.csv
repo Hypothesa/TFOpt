@@ -1,0 +1,24 @@
+source_id,target_id,edge_type,sign,score,evidence_class,source_db,db_version,reference,licence
+Z9ZZE2,Z9ZZG1-S-10-phospho,enzyme->site,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZE2,Z9ZZG1-T-20-phospho,enzyme->site,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZE2,Z9ZZG1-Y-40-phospho,enzyme->site,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZE2,Z9ZZG4-S-35-phospho,enzyme->site,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZE3,Z9ZZG1-S-10-phospho,enzyme->site,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZE3,Z9ZZG1-S-30-phospho,enzyme->site,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZE3,Z9ZZG1-Y-40-phospho,enzyme->site,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZE3,Z9ZZG4-S-35-phospho,enzyme->site,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZE5,Z9ZZG1-T-20-phospho,enzyme->site,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZE5,Z9ZZG4-S-35-phospho,enzyme->site,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZF2,Z9ZZG1-S-30-phospho,enzyme->site,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZF2,Z9ZZG4-S-15-phospho,enzyme->site,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZF4,Z9ZZG1-Y-40-phospho,enzyme->site,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZF4,Z9ZZG4-T-25-phospho,enzyme->site,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZF5,Z9ZZG1-S-10-phospho,enzyme->site,-1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZE2,Z9ZZG1,protein-protein,0,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZH1,Z9ZZG1,tf->gene,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZH1,Z9ZZG4,tf->gene,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZH3,Z9ZZG1,tf->gene,-1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZH3,Z9ZZG4,tf->gene,-1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZH3,Z9ZZG5,tf->gene,-1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZH5,Z9ZZG4,tf->gene,1,1.0,curated,omnipath,example-2,,CC BY 4.0
+Z9ZZH5,Z9ZZG5,tf->gene,1,1.0,curated,omnipath,example-2,,CC BY 4.0

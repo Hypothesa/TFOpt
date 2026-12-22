@@ -6,11 +6,10 @@ ode_data_dir = "../outputs/toy/ode"
 [tfopt]
 input1 = "input1.csv"
 input3 = "input3.csv"
-input4 = "input4.csv"
+network = "network"
+time_unit = "min"
+value_type = "linear_fc"
 out_file = "tfopt_results.xlsx"
-time_points = [4,8,15,30,60,120,240,480,960]
-# The toy input1 is sampled on the RNA grid (T6c: matched by actual time)
-ms_time_points = [4,8,15,30,60,120,240,480,960]
 tf_protein_source = "protein_then_mrna"
 lower_bound = -2.0
 upper_bound = 2.0

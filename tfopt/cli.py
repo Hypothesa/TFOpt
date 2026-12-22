@@ -11,7 +11,9 @@ from pathlib import Path
 
 _RUN_OPTIONS = {
     # option: (RunConfig field, type)
-    '--input1': ('input1', Path), '--input3': ('input3', Path), '--input4': ('input4', Path),
+    '--input1': ('input1', Path), '--input3': ('input3', Path), '--network': ('network', Path),
+    '--ids': ('ids', Path), '--time-unit': ('time_unit', str), '--value-type': ('value_type', str),
+    '--baseline': ('baseline', str), '--input4': ('input4', Path),
     '--results-dir': ('results_dir', Path), '--method': ('method', str), '--n-starts': ('n_starts', int),
     '--jitter-scale': ('jitter_scale', float), '--start-seed': ('start_seed', int), '--seed': ('seed', int),
     '--loss-type': ('loss_type', int), '--lower-bound': ('lower_bound', float),
@@ -19,6 +21,35 @@ _RUN_OPTIONS = {
     '--tf-protein-source': ('tf_protein_source', str), '--ms-alignment': ('ms_alignment', str),
     '--n-jobs': ('n_jobs', int),
 }
+
+
+_INPUT_OPTIONS = ('--input1', '--input3', '--network', '--ids', '--time-unit', '--value-type', '--baseline', '--input4')
+_HELP = {
+    '--network': 'ptmweave network folder (ptmweave-network/1); its tf->gene edges are fitted',
+    '--ids': 'output of `ptmweave map ids_input.csv --key key`, when GeneID holds names',
+    '--time-unit': 'unit of the time columns: s, min or h (or input1=min,input3=h)',
+    '--value-type': 'linear_fc, log2_fc, intensity or log2_intensity (or input1=...,input3=...)',
+    '--baseline': "reference time of an intensity, in the file's time unit",
+    '--input4': 'refused: convert the legacy edge table with `tfopt convert-input4`',
+}
+
+
+def _add_study(p):
+    p.add_argument('study', nargs='?', type=Path, default=None,
+                   help='study folder: data.xlsx (sheets mrna, protein, phospho, meta) and network/')
+    p.add_argument('--condition', default=None, help='condition of the study to fit (needed if it has several)')
+
+
+def _config(args, given):
+    """The configuration of a command: a study folder, or config.toml; with the options given."""
+    from tfopt import api
+    if args.condition is not None:
+        given['condition'] = args.condition
+    if args.study is not None and args.config is None:
+        return api.load_study(args.study, **given)
+    if args.study is not None:
+        given['study'] = args.study
+    return api.load_config(args.config, **given)
 
 
 def _add_config(p):
@@ -35,14 +66,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument('--version', action='version', version=f'tfopt {__version__}')
     sub = parser.add_subparsers(dest='command', required=True)
 
-    p = sub.add_parser('run', help='fit the model (settings from config.toml, overridable here)')
+    p = sub.add_parser('run', help='fit the model to a study folder (or to separate files named by options or config.toml)')
+    _add_study(p)
     _add_config(p)
     choices = {'--method': list(METHODS), '--prediction-transform': ['clip', 'none', 'softplus'],
                '--loss-type': list(range(7)), '--tf-protein-source': list(TF_PROTEIN_SOURCES),
                '--ms-alignment': list(MS_ALIGNMENTS)}
     for opt, (field, typ) in _RUN_OPTIONS.items():
         p.add_argument(opt, type=typ, default=None, choices=choices.get(opt),
-                       help=f'overrides `{field}` of config.toml')
+                       help=_HELP.get(opt, f'overrides `{field}` of config.toml'))
     p.add_argument('--no-plots', action='store_true', help='skip the plots and fit-analysis figures')
     p.add_argument('--no-fit-analysis', action='store_true', help='skip the fit-analysis figures')
     p.add_argument('--no-report', action='store_true', help='skip grouping the outputs, LaTeX tables and report.html')
@@ -56,13 +88,32 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--max-input-mb', type=float, default=50.0,
                    help='inputs larger than this are referenced by sha256, not copied (default 50)')
 
-    p = sub.add_parser('validate', help='check input1, input3 and input4 before a run')
+    p = sub.add_parser('validate', help='check a study folder (or separate input files) before a run')
+    _add_study(p)
     _add_config(p)
-    for name in ('--input1', '--input3', '--input4'):
-        p.add_argument(name, type=Path, default=None)
+    for name in _INPUT_OPTIONS:
+        p.add_argument(name, type=_RUN_OPTIONS[name][1], default=None, help=_HELP.get(name))
 
-    p = sub.add_parser('example', help='write the synthetic example project (config.toml and three CSV files)')
+    p = sub.add_parser('ids-input', help='write the entity table for `ptmweave map` from a study folder or data files')
+    p.add_argument('study', nargs='?', type=Path, default=None,
+                   help='study folder: writes its ids_input.csv (as `phoskintime study map` does)')
+    p.add_argument('--input1', type=Path, default=None)
+    p.add_argument('--input3', type=Path, default=None)
+    p.add_argument('--input4', type=Path, default=None, help='a legacy edge table whose names need ids too')
+    p.add_argument('--out', type=Path, default=None, help='default: ids_input.csv, in the study folder if one is given')
+
+    p = sub.add_parser('convert-input4', help='write a legacy input4.csv (Source, Target) as a ptmweave-network/1 folder')
+    p.add_argument('input4', type=Path)
+    p.add_argument('--out', type=Path, required=True, help='network folder to write (must not exist)')
+    p.add_argument('--ids', type=Path, default=None, help=_HELP['--ids'])
+    p.add_argument('--licence', default=None, help='licence of the edges (default: recorded as unknown)')
+    p.add_argument('--redistributable', action='store_true',
+                   help='the licence allows redistribution, so run bundles may copy the network (needs --licence)')
+
+    p = sub.add_parser('example', help='write the synthetic example study folder (data.xlsx, network/, tfopt.toml)')
     p.add_argument('folder', type=Path)
+    p.add_argument('--separate-files', action='store_true',
+                   help='write the inputs as separate files (config.toml, two CSV files, a network) instead')
     p.add_argument('--n-starts', type=int, default=4)
 
     p = sub.add_parser('app', help='start the guided GUI (the same as tfopt-app)')
@@ -70,8 +121,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     def readout_options(p):
         p.add_argument('results_dir', type=Path)
-        p.add_argument('--input1', type=Path, default=None, help='input1 (default: the path recorded by the run)')
-        p.add_argument('--input3', type=Path, default=None, help='input3 (default: the path recorded by the run)')
+        p.add_argument('--input1', type=Path, default=None, help='input1 as the run read it (default: <results>/inputs/input1.csv, as recorded)')
+        p.add_argument('--input3', type=Path, default=None, help='input3 as the run read it (default: <results>/inputs/input3.csv, as recorded)')
         p.add_argument('--early', type=int, default=3, help='number of early time points (default 3)')
         p.add_argument('--late', type=int, default=3, help='number of late time points (default 3)')
         p.add_argument('--bound-tol', type=float, default=1e-6, help='tolerance of the at-bound flags (default 1e-6)')
@@ -105,6 +156,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--raw-time', action='store_true', help='use minutes instead of time normalized to [0, 1]')
 
     p = sub.add_parser('diagram', help='model diagrams: TF contributions and constraints (needs Graphviz and pydot)')
+    _add_study(p)
     _add_config(p)
     p.add_argument('--out', type=Path, default=Path('.'), help='output folder (default: the working directory)')
     p.add_argument('--psites', default='0,2', help='comma-separated illustrative site counts, one per TF')
@@ -113,10 +165,53 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _ids_input(args) -> int:
+    import pandas as pd
+    from tfopt.processing.ids import KEY, ids_input
+    if args.study is not None:
+        from tfopt.processing.study import IDS, IDS_INPUT, entities, study_root
+        try:
+            root, table = study_root(args.study), entities(args.study)
+        except (ValueError, OSError) as exc:
+            print(f'error: {exc}', file=sys.stderr)
+            return 2
+        out = args.out or root / IDS_INPUT
+        table.to_csv(out, index=False)
+        print(f'{len(table)} entities in {out}; next: ptmweave map {out} -o {out.parent / IDS}')
+        return 0
+    args.out = args.out or Path('ids_input.csv')
+    paths = [p for p in (args.input1, args.input3, args.input4) if p is not None]
+    if not paths:
+        print('error: name a study folder, or at least one of --input1, --input3 and --input4', file=sys.stderr)
+        return 2
+    table = ids_input(*(pd.read_csv(p, dtype=str) for p in paths))
+    table.to_csv(args.out, index=False)
+    print(f'{len(table)} entities in {args.out}; next: ptmweave map {args.out} --key {KEY} -o ids.csv')
+    return 0
+
+
+def _convert_input4(args) -> int:
+    from tfopt.processing.ptmweave_net import convert_input4
+    try:
+        result = convert_input4(args.input4, args.out, ids=args.ids, licence=args.licence,
+                                redistributable=args.redistributable)
+    except (ValueError, OSError) as exc:
+        print(f'error: {exc}', file=sys.stderr)
+        return 2
+    for r in result['unresolved'].itertuples():
+        print(f'left out: {r.input}: {r.status} ({r.reason})')
+    print(f"{result['edges']} tf->gene edges in {result['folder']}")
+    return 0
+
+
 def _example(args) -> int:
-    from tfopt.examples import write_example
-    cfg = write_example(args.folder, n_starts=args.n_starts)
-    print(f'example project in {args.folder}: run it with `tfopt run --config {cfg}`')
+    from tfopt.examples import write_example, write_example_study
+    if args.separate_files:
+        cfg = write_example(args.folder, n_starts=args.n_starts)
+        print(f'example project in {args.folder}: run it with `tfopt run --config {cfg}`')
+        return 0
+    folder = write_example_study(args.folder, n_starts=args.n_starts)
+    print(f'example study in {folder}: run it with `tfopt run {folder}`')
     return 0
 
 
@@ -186,9 +281,8 @@ def _similarity(args) -> int:
 
 
 def _diagram(args) -> int:
-    from tfopt import api
     from tfopt.analysis.diagrams import make_tfopt_constraints_graph_dot, make_tfopt_diagram_dot
-    config = api.load_config(args.config)
+    config = _config(args, {})
     counts = [int(n) for n in args.psites.split(',')]
     options = dict(tf_psites=counts, n_tfs=len(counts), lower_bound=config.lower_bound,
                    upper_bound=config.upper_bound, dpi=args.dpi)
@@ -209,8 +303,16 @@ def _run(args) -> int:
     overrides = {k: v for k, v in overrides.items() if v is not None}
     overrides.update(plots=not args.no_plots, fit_analysis=not args.no_fit_analysis, report=not args.no_report,
                      bundle=not args.no_bundle)
-    config = api.load_config(args.config, **overrides)
-    result = api.run(config)
+    try:
+        config = _config(args, overrides)
+    except ValueError as exc:
+        print(f'error: {exc}', file=sys.stderr)
+        return 2
+    try:
+        result = api.run(config)
+    except api.InputError as exc:
+        print(f'error: {exc}', file=sys.stderr)
+        return 2
     print(f'best objective {result.best_objective:.10g} (start {result.selected_start}; '
           f"{'accepted' if result.accepted else 'NOT accepted'}); results in {result.results_dir}")
     if result.bundle is not None:
@@ -235,10 +337,13 @@ def _bundle(args) -> int:
 
 def _validate(args) -> int:
     from tfopt import api
-    config = api.load_config(args.config)  # the time grids and series settings come from the configuration
-    inputs = [args.input1 or config.input1, args.input3 or config.input3, args.input4 or config.input4]
-    report = api.validate_inputs(*inputs, ms_time_points=config.ms_time_points, time_points=config.time_points,
-                                 tf_protein_source=config.tf_protein_source, ms_alignment=config.ms_alignment)
+    given = {_RUN_OPTIONS[o][0]: getattr(args, _RUN_OPTIONS[o][0]) for o in _INPUT_OPTIONS}
+    try:
+        config = _config(args, {k: v for k, v in given.items() if v is not None})
+    except ValueError as exc:
+        print(f'error: {exc}', file=sys.stderr)
+        return 2
+    report = api.validate(config)
     for row in report.checks.itertuples():
         print(f'[{row.status:7s}] {row.check}' + (f' ({row.count})' if row.count else '')
               + (f': {row.detail}' if row.detail else ''))
@@ -254,6 +359,7 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     return {'run': _run, 'validate': _validate, 'bundle': _bundle, 'readout': _readout, 'figures': _figures,
             'network': _network, 'similarity': _similarity, 'diagram': _diagram, 'example': _example,
+            'ids-input': _ids_input, 'convert-input4': _convert_input4,
             'app': _app}[args.command](args)
 
 

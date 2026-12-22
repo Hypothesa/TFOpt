@@ -12,8 +12,8 @@ from tfopt.fitanalysis.metrics import fit_metrics
 
 
 def test_bad_input_and_mapping():
-    with pytest.raises(ValueError):validate_timeseries(pd.DataFrame({'GeneID':['x'],'x1':[np.nan]}),['GeneID'])
-    with pytest.raises(ValueError):validate_timeseries(pd.DataFrame({'x1':[1.]}),['GeneID'])
+    with pytest.raises(ValueError):validate_timeseries(pd.DataFrame({'GeneID':['x'],'4':[np.nan]}),['GeneID'])
+    with pytest.raises(ValueError):validate_timeseries(pd.DataFrame({'4':[1.]}),['GeneID'])
     edges=pd.DataFrame({'Source':['TF','TF'],'Target':['G','G']})
     assert regulation_map(edges)=={'G':['TF']}
     with pytest.raises(ValueError):regulation_map(pd.DataFrame({'Source':['TF']}))

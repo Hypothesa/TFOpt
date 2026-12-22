@@ -1,4 +1,4 @@
-# Standalone defaults; provide production inputs explicitly.
+# Standalone defaults; name your own inputs.
 [paths]
 data_dir = "data"
 results_dir = "results"
@@ -7,12 +7,17 @@ ode_data_dir = "results/ode"
 [tfopt]
 input1 = "input1.csv"
 input3 = "input3.csv"
-input4 = "input4.csv"
+# A ptmweave network folder (ptmweave-network/1); its tf->gene edges are fitted. The former input4.csv (Source, Target)
+# is converted once with: tfopt convert-input4 input4.csv --ids ids.csv --out network
+network = "network"
+# Output of `ptmweave map ids_input.csv --key key`, needed when GeneID holds gene names instead of UniProt accessions
+# ids = "ids.csv"
+# Declare both; nothing is assumed. One value for both files, or per file: {input1 = "min", input3 = "h"}
+# time_unit = "min"          # s | min | h: unit of the time columns, which are named by their time (0, 0.5, 4)
+# value_type = "linear_fc"   # linear_fc | log2_fc | intensity | log2_intensity
+# baseline = 0               # reference time of an intensity, in the file's time unit
 out_file = "tfopt_results.xlsx"
-time_points = [4,8,15,30,60,120,240,480,960]
-# Times (min) of input1's MS columns; input1 series are taken at time_points by actual time (T6c)
-ms_time_points = [0.0,0.5,0.75,1.0,2.0,4.0,8.0,16.0,30.0,60.0,120.0,240.0,480.0,960.0]
-# "by_time" (default) | "legacy_position" (last 9 MS columns, the shipped behaviour; pairs 15 with 16 min)
+# "by_time" (default) | "legacy_position" (the last MS columns by position, whatever their times; control only)
 ms_alignment = "by_time"
 # TF base series X_i (T6): "protein_then_mrna" (default) | "mrna" | "legacy_first_site" (shipped behaviour, control only)
 tf_protein_source = "protein_then_mrna"
@@ -28,8 +33,8 @@ upper_bound = 4.0
 loss_type = 5
 [tfopt.modes.local]
 # scipy-slsqp (default, as KinOpt): SciPy SLSQP with exact equality constraints and bounds and analytic JAX gradients.
-# The JAXopt methods (projected-gradient | lbfgsb | non-negative | unconstrained) are approximate for this problem:
-# it is ill-conditioned (condition number about 6.5e5 on the feasible directions) and they do not converge at tol 1e-7.
+# The JAXopt methods (projected-gradient | lbfgsb | non-negative | unconstrained) are approximate: when several
+# regulators have similar series the problem is ill-conditioned, and they may stop before the optimum.
 method = "scipy-slsqp"
 # Multistart (as KinOpt): 64 starts; jitter of the starting values as a fraction of each bound's span
 n_starts = 64

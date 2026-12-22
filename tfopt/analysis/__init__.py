@@ -36,13 +36,26 @@ def load_run(results_dir, out_file='tfopt_results.xlsx', time_points=None) -> Ru
     from tfopt.fitanalysis.workbook import load_workbook
     results_dir = Path(results_dir)
     rc = results_dir / 'run_config.json'
-    config = json.loads(rc.read_text()).get('config', {}) if rc.exists() else {}
+    record = json.loads(rc.read_text()) if rc.exists() else {}
+    config = dict(record.get('config', {}))
+    # The analyses read the tables the model read (minutes, linear fold changes, canonical ids), not the user's files.
+    config.update({i['name']: i['path'] for i in record.get('inputs', []) if i['name'] in ('input1', 'input3')})
     times = config.get('time_points', time_points)
     if times is None:
         raise ValueError(f'{results_dir} has no run_config.json with time_points; pass time_points')
     workbook = load_workbook(_find(results_dir, config.get('out_file', out_file)), times)
     return Run(results_dir, workbook, workbook.observed.reset_index(), workbook.estimated.reset_index(),
                list(times), config)
+
+
+def _with_site_ids(table):
+    """Add ``site_id`` (the canonical id of the TF or of its phosphosite) to a table with TF and PSite columns, for
+    runs whose TFs are accessions."""
+    from tfopt.processing.ids import is_accession
+    from tfopt.processing.prepare import entity_id
+    if not {'TF', 'PSite'} <= set(table.columns) or not table['TF'].map(is_accession).all():
+        return table
+    return table.assign(site_id=[entity_id(tf, site) for tf, site in zip(table['TF'], table['PSite'])])
 
 
 def network_readout(results_dir, input1=None, input3=None, *, bound_tol=1e-6, n_early=3, n_late=3,
@@ -61,7 +74,7 @@ def network_readout(results_dir, input1=None, input3=None, *, bound_tol=1e-6, n_
                      upper_bound=c.get('upper_bound', 4.0), bound_tol=bound_tol, n_early=n_early, n_late=n_late,
                      renormalize=renormalize, ms_time_points=c.get('ms_time_points'),
                      ms_alignment=c.get('ms_alignment', 'by_time'))
-    tables = dict(result.tables)
+    tables = {name: _with_site_ids(t) for name, t in result.tables.items()}
     tables['warnings'] = pd.DataFrame({'warning': result.warnings})
     return tables
 

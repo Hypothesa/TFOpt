@@ -1,4 +1,4 @@
-"""The run-bundle contract (``contracts/tfopt/1.0``) and the bundle check (as ``kinopt.bundle.contract``).
+"""The run-bundle contract (``contracts/tfopt/<version>``) and the bundle check (as ``kinopt.bundle.contract``).
 
 The contract has the format of phoskintime-vis's ``contracts/<producer>/<version>/``: ``manifest.schema.json``
 (JSON Schema 2020-12 for ``manifest.json``) and ``tables.json`` (tables, columns, dtypes, nullability, units). The
@@ -17,21 +17,27 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-#: Version of the bundle schema written and checked by this TFOpt version.
-BUNDLE_SCHEMA = "1.0"
-#: Folder of the packaged contract (the published copy is contracts/tfopt/1.0 in the repository).
+#: Version of the bundle schema this TFOpt version writes.
+BUNDLE_SCHEMA = "1.1"
+#: Versions `check_bundle` reads.
+SUPPORTED_SCHEMAS = ("1.0", "1.1")
+#: Folder of the packaged contract (the published copy is contracts/tfopt/1.1 in the repository).
 CONTRACT_DIR = Path(__file__).resolve().parent / "contract" / BUNDLE_SCHEMA
 
 
-def load_contract() -> dict:
-    """Load the packaged contract.
+def load_contract(version=BUNDLE_SCHEMA) -> dict:
+    """Load a packaged contract.
+
+    Args:
+        version (str): One of ``SUPPORTED_SCHEMAS``.
 
     Returns:
         dict: ``tables``, ``resim`` and ``arrays`` (from tables.json), ``rules``, ``dtypes`` and
         ``manifest_schema``.
     """
-    tables = json.loads((CONTRACT_DIR / "tables.json").read_text())
-    return {**tables, "manifest_schema": json.loads((CONTRACT_DIR / "manifest.schema.json").read_text())}
+    folder = CONTRACT_DIR.parent / version
+    tables = json.loads((folder / "tables.json").read_text())
+    return {**tables, "manifest_schema": json.loads((folder / "manifest.schema.json").read_text())}
 
 
 # ------------------------------------------------------------------------------ JSON Schema (subset)
@@ -182,11 +188,12 @@ def check_bundle(path) -> BundleCheck:
         return BundleCheck(False, [str(exc)])
     if not isinstance(manifest, dict):
         return BundleCheck(False, ["manifest.json is not a JSON object"])
-    contract = load_contract()
+    version = manifest.get("bundle_schema")
+    if version not in SUPPORTED_SCHEMAS:
+        errors.append(f"bundle_schema {version!r} is not supported (expected one of {', '.join(SUPPORTED_SCHEMAS)})")
+        version = BUNDLE_SCHEMA
+    contract = load_contract(version)
     errors += validate_manifest(manifest, contract["manifest_schema"])
-    if manifest.get("bundle_schema") != BUNDLE_SCHEMA:
-        errors.append(f"bundle_schema {manifest.get('bundle_schema')!r} is not supported (expected "
-                      f"{BUNDLE_SCHEMA!r})")
     listed = {}
     for f in manifest.get("files", []) if isinstance(manifest.get("files"), list) else []:
         if isinstance(f, dict) and "path" in f:
@@ -219,7 +226,8 @@ def check_bundle(path) -> BundleCheck:
             errors.append(f"core table {name} is missing")
         elif f"table {name}" not in declared:
             errors.append(f"table {name} is absent and not listed in manifest.missing")
-    for item in manifest.get("inputs", []) if isinstance(manifest.get("inputs"), list) else []:
+    copies = [i for key in ("inputs", "source_inputs") if isinstance(manifest.get(key), list) for i in manifest[key]]
+    for item in copies:
         if isinstance(item, dict) and item.get("copied"):
             p = item.get("path")
             if p not in present:

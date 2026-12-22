@@ -1,6 +1,6 @@
 [workspace]
 name = "tfopt"
-version = "0.2.0"
+version = "0.3.0"
 description = "Transcription-factor contributions to mRNA expression with JAXopt local optimization"
 authors = ["Philomina Lillie Normann", "Abhinav Mishra"]
 channels = ["conda-forge"]

@@ -44,8 +44,23 @@ not used.
 `time_unit`, `value_type` and `baseline` can also stand in `config.toml` as `[study.sources.<sheet>]`. A missing declaration
 is an error, and so are two that disagree.
 
-TFOpt refuses with a clear message: a layer read from a ptmcurve bundle (PhosKinTime reads those, TFOpt does not yet), a study
-without a network, a sheet that feeds no layer, and a network stored by reference whose tables are not in the folder. For the
+A layer can also come from a **ptmcurve bundle**: `bundle = "<folder>"` in its `[[observables]]` entry of `mechanism.toml`,
+in place of a sheet. TFOpt reads it as PhosKinTime does (formats 2 and 3, ptmcurve 0.4.0 to 0.5.x):
+
+- **Only the measurements** are read: the rows of `observations.csv` with `used = true`. The smooth curve (`curves.csv`) is
+  never read.
+- **Declarations:** `metadata.json` (`dataset.time_unit`, `dataset.value_type`) declares the values, or
+  `[study.sources."<folder>"]` in `config.toml`; they must agree.
+- **Reference time** of an intensity: `ref_time` in `contrasts.csv`, else `statistics.ref_time` in `metadata.json` (null:
+  each series' first time).
+- **Ids:** each row's `ptm_id` (a site layer) or `protein` (format 3). In format 2, they come from `ids.csv` in the bundle
+  folder (`ptmweave map --key site_id`), else from `site_id` itself. A row without an id is left out and listed.
+- **Technical replicates** become the replicate `<replicate>.<tech_replicate>`. Replicates are then averaged, as in a sheet.
+
+The bundle's files are recorded with their sha256 in the run's study record. A layer with both a bundle and a sheet is an
+error.
+
+TFOpt refuses with a clear message: a study without a network, a sheet that feeds no layer, and a network stored by reference whose tables are not in the folder. For the
 last one, the message shows the command that builds it.
 
 ## Missing data

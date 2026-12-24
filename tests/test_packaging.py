@@ -12,7 +12,7 @@ from packaging.requirements import Requirement  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text())
 #: Agreed upper bounds: the next major version (jax/jaxlib < 0.13 as KinOpt).
-UPPER = {"numpy": "3", "pandas": "3", "scipy": "2", "scikit-learn": "2", "jax": "0.13", "jaxlib": "0.13",
+UPPER = {"numpy": "3", "pandas": "4", "scipy": "2", "scikit-learn": "2", "jax": "0.13", "jaxlib": "0.13",
          "jaxopt": "1", "matplotlib": "4", "seaborn": "1", "plotly": "8", "openpyxl": "4", "xlsxwriter": "4",
          "networkx": "4", "pyarrow": "27", "jinja2": "4"}
 

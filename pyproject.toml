@@ -18,7 +18,7 @@ dependencies = [
     # Lower bounds: the versions the release was validated with (pixi.lock). For exact reproduction of published
     # results use pixi.lock; pip install gives compatible versions.
     "numpy>=2.5.4,<3",
-    "pandas>=2.3.3,<3",
+    "pandas>=2.3.3,<4",
     "scipy>=1.18.1,<2",
     "scikit-learn>=1.9.1,<2",
     "jax>=0.4.38,<0.13",
@@ -32,6 +32,16 @@ dependencies = [
     "networkx>=3.7,<4",
     "pyarrow>=19.0.1,<27",
     "jinja2>=3.1.6,<4",
+]
+
+[project.optional-dependencies]
+# The model diagrams (`tfopt diagram`, TFOpt.plot_diagram) need pydot and Graphviz's `dot` program, which is not a
+# Python package: install it with your system's package manager or conda. The interactive network (`tfopt network`,
+# TFOpt.page) needs gravis, which needs pkg_resources (setuptools < 81).
+viz = [
+    "pydot>=4.0.1,<5",
+    "gravis>=0.1.0,<0.2",
+    "setuptools>=70,<81",
 ]
 keywords = ["transcription factor", "gene regulation", "time series", "constrained optimization", "systems biology"]
 classifiers = [

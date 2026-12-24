@@ -105,7 +105,9 @@ refuse them unless `allow_nonsmooth = true`.
 The first start is the starting values (drawn with `start_seed`); every further start is drawn from one generator
 seeded with `seed`: with probability `p_random` uniformly within the bounds, otherwise by jittering the starting
 values (`jitter_scale`), then projected onto the feasible set. Starts run in parallel worker processes (`n_jobs`,
-`threads_per_worker`); each start keeps its draw, so parallel results are identical to sequential ones.
+`threads_per_worker`); each start keeps its draw, so parallel results are identical to sequential ones. The workers
+are started without the calling script, so a script needs no `if __name__ == "__main__":` guard (see
+[Use it from Python](python.md#scripts-and-parallel-starts)).
 
 A start is **accepted** if it succeeded, its measured constraint residual is ≤ `acceptance_tol` and its KKT verdict
 passes. The workbook holds the best start: accepted starts first, by objective; then the rest (feasible before

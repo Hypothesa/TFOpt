@@ -167,7 +167,7 @@ def _layout(root: Path) -> dict:
 
 def _sheet(book, sheet: str, label: str) -> pd.DataFrame:
     """A sheet with its header as text. The header is read as cells: pandas would rename a second ``0`` to ``0.1``."""
-    raw = book.parse(sheet, header=None, dtype=object)
+    raw = pd.read_excel(book, sheet_name=sheet, header=None, dtype=object)  # ExcelFile.parse: deprecated in pandas 3
     if raw.empty:
         raise StudyError(f"{label}: the sheet is empty")
     raw = raw.loc[:, raw.notna().any(axis=0)]

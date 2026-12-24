@@ -1,6 +1,9 @@
 """Parallel multistart workers (DECISIONS_T6, seventh block, item 2).
 
-Starts run in separate processes (spawn). The parent sets thread limits in the environment while the pool starts, so
+Starts run in separate processes (spawn). A spawned process normally imports the parent's main module, and so runs a
+script without an ``if __name__ == "__main__":`` guard again from the top. The workers need only TFOpt's own modules
+(the payload is NumPy data and settings), so the pool is started with the main module hidden (`_main_hidden`): a script
+runs once, guarded or not. The parent sets thread limits in the environment while the pool starts, so
 every worker starts with XLA, OpenMP and BLAS limited to ``threads`` threads and the workers do not oversubscribe the
 cores. Each worker builds the solver engine once from the problem payload and solves the starting points it is given;
 each start keeps its own seed (its starting point is fixed by the parent). This module imports nothing heavy at import
@@ -32,6 +35,54 @@ def thread_limited_env(threads=1):
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
+
+
+_HIDDEN = ('__file__', '__spec__')
+_ABSENT = object()
+
+
+@contextlib.contextmanager
+def _main_hidden():
+    """Hide the main module's ``__file__`` and ``__spec__`` while the pool starts its workers.
+
+    ``multiprocessing.spawn`` reads them to make each new process import the main module (as ``__mp_main__``); without
+    them it does not, as when TFOpt runs from a notebook or the interactive interpreter. Both are restored, as they
+    were, when the pool has started.
+    """
+    import sys
+    main = sys.modules.get('__main__')
+    if main is None:
+        yield
+        return
+    saved = {k: main.__dict__.get(k, _ABSENT) for k in _HIDDEN}
+    try:
+        main.__dict__.pop('__file__', None)
+        main.__dict__['__spec__'] = None
+        yield
+    finally:
+        for k, v in saved.items():
+            if v is _ABSENT:
+                main.__dict__.pop(k, None)
+            else:
+                main.__dict__[k] = v
+
+
+def _from_main(payload):
+    """The first object in ``payload`` that is defined in the main module (or is an instance of a class defined
+    there), else None. With the main module hidden the workers cannot unpickle such an object."""
+    import io
+    import pickle
+    found = []
+
+    class _Check(pickle.Pickler):
+        def persistent_id(self, obj):
+            module = getattr(obj if isinstance(obj, type) or callable(obj) else type(obj), '__module__', None)
+            if module == '__main__' and not found:
+                found.append(obj)
+            return None
+
+    _Check(io.BytesIO(), protocol=pickle.HIGHEST_PROTOCOL).dump(payload)
+    return found[0] if found else None
 
 
 def _init(payload):
@@ -67,7 +118,11 @@ def solve_parallel(payload, x0s, n_jobs, threads=1, progress=None):
     """
     ctx = mp.get_context('spawn')
     x0s = list(x0s)
-    with thread_limited_env(threads):
+    bad = _from_main(payload)
+    if bad is not None:
+        raise TypeError(f'parallel starts (n_jobs != 1) cannot use {bad!r}: it is defined in the main script, which '
+                        'the worker processes do not import. Define it in a module, or set n_jobs = 1')
+    with thread_limited_env(threads), _main_hidden():
         pool = ctx.Pool(processes=min(resolve_jobs(n_jobs), len(x0s)), initializer=_init, initargs=(payload,))
     try:
         out = [None] * len(x0s)

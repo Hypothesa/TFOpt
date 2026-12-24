@@ -265,7 +265,7 @@ def _network(args) -> int:
     try:
         page = render_gravis(graph, edge_labels=args.edge_labels)
     except ImportError:
-        print('error: the interactive network needs gravis (pixi run -e viz tfopt network ...)', file=sys.stderr)
+        print('error: the interactive network needs gravis: pip install "tfopt[viz]" (in a clone: pixi run -e viz tfopt network ...)', file=sys.stderr)
         return 1
     out = args.out or args.results_dir / 'tfopt_network.html'
     out.write_text(page, encoding='utf-8')

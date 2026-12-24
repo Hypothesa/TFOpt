@@ -205,7 +205,7 @@ def test_mechanism_names_the_sheets_and_the_rows(study):
     mechanism.write_text(mechanism.read_text().replace('where = { ptm = "phosphorylation" }\n', ""))
     assert prepare_study(study).unresolved["reason"].str.contains("not a phosphosite").tolist() == [True]
     mechanism.write_text('[[observables]]\nlayer = "phospho"\nbundle = "ptmcurve/x"\n')
-    with pytest.raises(StudyError, match="ptmcurve bundle"):
+    with pytest.raises(StudyError, match="bundle 'ptmcurve/x'.* not found"):  # a bundle layer is read (tests/test_study_bundle.py)
         prepare_study(study)
 
 

@@ -118,8 +118,8 @@ def align_to_rna(values, ms_time_points, rna_time_points, alignment='by_time'):
         if outside:
             from tfopt.processing.timecols import format_time
             raise ValueError(f"RNA times [{', '.join(map(format_time, outside))}] min are outside the MS grid "
-                             f"({format_time(ms[0])} to {format_time(ms[-1])} min) and cannot be interpolated; TFOpt "
-                             "does not extrapolate. Measure protein and phospho at those times, or leave them out "
+                             f"({format_time(ms[0])} to {format_time(ms[-1])} min; times in minutes, whatever the "
+                             "study's unit) and cannot be interpolated; TFOpt does not extrapolate. Measure protein and phospho at those times, or leave them out "
                              "of the mRNA")
         from scipy.interpolate import PchipInterpolator
         out[..., missing] = PchipInterpolator(ms, values, axis=-1)(rna[missing])

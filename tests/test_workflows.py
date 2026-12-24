@@ -17,10 +17,13 @@ def _load(name):
 def test_test_workflow_runs_on_push_and_pull_request_with_the_required_check_id():
     data, on = _load("test.yml")
     assert "pull_request" in on and "push" in on
-    assert list(data["jobs"]) == ["test"] and "name" not in data["jobs"]["test"]  # the ruleset requires "test"
-    steps = " ".join(str(s.get("run", "")) for job in data["jobs"].values() for s in job["steps"])
+    assert list(data["jobs"]) == ["test", "pip-pandas3"] and "name" not in data["jobs"]["test"]  # ruleset: "test"
+    steps = " ".join(str(s.get("run", "")) for s in data["jobs"]["test"]["steps"])
     for command in ("check-import", "pixi run -e dev test", "docs-build", "tfopt-local"):
         assert command in steps, command
+    # pip users' TFOpt (#28): the wheel built from pyproject.toml with the viz extra, pandas 3, the suite
+    pip = " ".join(str(s.get("run", "")) for s in data["jobs"]["pip-pandas3"]["steps"])
+    assert 'pip install ".[viz]" "pandas>=3.1.2,<4"' in pip and "python -m pytest" in pip
 
 
 def test_pages_deploy_runs_in_its_own_job_after_the_upload():

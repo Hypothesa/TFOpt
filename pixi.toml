@@ -42,7 +42,7 @@ pyyaml = "*"
 gravis = ">=0.1.0,<0.2"
 # gravis 0.1 uses pkg_resources, removed from setuptools 81.
 setuptools = ">=70,<81"
-pydot = ">=3,<5"
+pydot = ">=4.0.1,<5"
 graphviz = "*"
 
 [feature.docs.dependencies]

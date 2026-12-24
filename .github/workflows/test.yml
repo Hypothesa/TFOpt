@@ -38,3 +38,27 @@ jobs:
 
       - name: Toy run
         run: TFOPT_CONFIG=notebooks/data/toy.toml pixi run tfopt-local
+
+  # TFOpt as pip users get it: built from pyproject.toml (wheel and the viz extra), with pandas 3 and the newest
+  # releases the bounds allow. Not the locked environment, so the lower-bound check (pins = pixi.lock) is left out.
+  pip-pandas3:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the package with pandas 3
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[viz]" "pandas>=3.1.2,<4" pytest packaging pyyaml nbformat nbclient ipykernel typer python-dotenv tqdm
+          python -c "import pandas, tfopt; print('pandas', pandas.__version__, 'tfopt', tfopt.__version__)"
+
+      - name: Tests
+        env:
+          MPLBACKEND: Agg
+        run: >
+          python -m pytest -q
+          --deselect tests/test_packaging.py::test_every_dependency_has_a_lower_bound_at_the_validated_version

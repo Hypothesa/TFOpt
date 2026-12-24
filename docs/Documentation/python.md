@@ -69,8 +69,9 @@ or changes the backend.
 ## Scripts and parallel starts
 
 With `n_jobs` other than 1, the starts run in separate worker processes, which are started fresh (spawn) on every
-platform. TFOpt starts them without your script: a script runs once, with or without an
-`if __name__ == "__main__":` guard, and a notebook works the same way. The workers get only numbers, arrays and
+platform. TFOpt runs them without your script, including a worker that replaces one that died: a script runs once,
+with or without an `if __name__ == "__main__":` guard, and a notebook works the same way. A frozen application (built
+with PyInstaller, for example) still needs `multiprocessing.freeze_support()`. The workers get only numbers, arrays and
 settings. An object defined in the script itself, such as your own class among the arguments of
 `run_optimizer_multistart`, cannot reach them. TFOpt then stops before starting the workers and names the object. Move
 it to a module, or set `n_jobs = 1`.

@@ -34,15 +34,6 @@ dependencies = [
     "jinja2>=3.1.6,<4",
 ]
 
-[project.optional-dependencies]
-# The model diagrams (`tfopt diagram`, TFOpt.plot_diagram) need pydot and Graphviz's `dot` program, which is not a
-# Python package: install it with your system's package manager or conda. The interactive network (`tfopt network`,
-# TFOpt.page) needs gravis, which needs pkg_resources (setuptools < 81).
-viz = [
-    "pydot>=4.0.1,<5",
-    "gravis>=0.1.0,<0.2",
-    "setuptools>=70,<81",
-]
 keywords = ["transcription factor", "gene regulation", "time series", "constrained optimization", "systems biology"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -51,6 +42,16 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+
+[project.optional-dependencies]
+# The model diagrams (`tfopt diagram`, TFOpt.plot_diagram) need pydot and Graphviz's `dot` program, which is not a
+# Python package: install it with your system's package manager or conda. The interactive network (`tfopt network`,
+# TFOpt.page) needs gravis, which needs pkg_resources (setuptools < 81).
+viz = [
+    "pydot>=4.0.1,<5",
+    "gravis>=0.1.0,<0.2",
+    "setuptools>=70,<81",
 ]
 
 [project.urls]

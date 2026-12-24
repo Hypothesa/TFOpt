@@ -465,7 +465,7 @@ def _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignm
     for name, frame, cols, ids in (('input1', d1, cols1, ['GeneID', 'Psite']), ('input3', d3, cols3, ['GeneID'])):
         values = frame[cols].apply(pd.to_numeric, errors='coerce')
         bad = ~np.isfinite(values.to_numpy(dtype=float)).all(axis=1)
-        label = frame[ids].fillna('').astype(str).agg(' '.join, axis=1)  # pandas 3 keeps NaN in astype(str)
+        label = frame[ids].astype(str).agg(' '.join, axis=1)
         add(f'{name} time series values', 'error' if bad.any() else 'ok', bad.sum(),
             f"rows with missing or non-numeric values: {', '.join(label[bad].head(10))}" if bad.any() else '')
     d1['Psite'] = d1['Psite'].fillna('').astype(str).str.strip()

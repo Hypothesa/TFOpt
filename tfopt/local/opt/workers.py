@@ -2,8 +2,9 @@
 
 Starts run in separate processes (spawn). A spawned process normally imports the parent's main module, and so runs a
 script without an ``if __name__ == "__main__":`` guard again from the top. The workers need only TFOpt's own modules
-(the payload is NumPy data and settings), so the pool is started with the main module hidden (`_main_hidden`): a script
-runs once, guarded or not. The parent sets thread limits in the environment while the pool starts, so
+(the payload is NumPy data and settings), so the pool runs with the main module hidden (`_main_hidden`), from its start to its end, replacement
+workers included: a script runs once, guarded or not. (A frozen application, such as one built with PyInstaller,
+still needs ``multiprocessing.freeze_support()``.) The parent sets thread limits in the environment while the pool starts, so
 every worker starts with XLA, OpenMP and BLAS limited to ``threads`` threads and the workers do not oversubscribe the
 cores. Each worker builds the solver engine once from the problem payload and solves the starting points it is given;
 each start keeps its own seed (its starting point is fixed by the parent). This module imports nothing heavy at import
@@ -47,7 +48,7 @@ def _main_hidden():
 
     ``multiprocessing.spawn`` reads them to make each new process import the main module (as ``__mp_main__``); without
     them it does not, as when TFOpt runs from a notebook or the interactive interpreter. Both are restored, as they
-    were, when the pool has started.
+    were, on leaving the block (`solve_parallel` leaves it when the pool has finished).
     """
     import sys
     main = sys.modules.get('__main__')
@@ -122,15 +123,18 @@ def solve_parallel(payload, x0s, n_jobs, threads=1, progress=None):
     if bad is not None:
         raise TypeError(f'parallel starts (n_jobs != 1) cannot use {bad!r}: it is defined in the main script, which '
                         'the worker processes do not import. Define it in a module, or set n_jobs = 1')
+    # For the pool's whole life, not only its start: Pool replaces a worker that dies, and the replacement must start
+    # the same way (no main module, the same thread limits).
     with thread_limited_env(threads), _main_hidden():
         pool = ctx.Pool(processes=min(resolve_jobs(n_jobs), len(x0s)), initializer=_init, initargs=(payload,))
-    try:
-        out = [None] * len(x0s)
-        for done, (index, result) in enumerate(pool.imap_unordered(_solve_indexed, enumerate(x0s), chunksize=1), 1):
-            out[index] = result
-            if progress is not None:
-                progress(done, len(x0s), result)
-        return out
-    finally:
-        pool.close()
-        pool.join()
+        try:
+            out = [None] * len(x0s)
+            for done, (index, result) in enumerate(pool.imap_unordered(_solve_indexed, enumerate(x0s), chunksize=1),
+                                                    1):
+                out[index] = result
+                if progress is not None:
+                    progress(done, len(x0s), result)
+            return out
+        finally:
+            pool.close()
+            pool.join()

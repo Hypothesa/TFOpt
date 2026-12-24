@@ -102,6 +102,26 @@ def test_parallel_starts_leave_main_as_it_was():
     assert {k: main.__dict__[k] for k in ("__file__", "__spec__") if k in main.__dict__} == before
 
 
+def test_main_stays_hidden_while_the_pool_runs(problem):
+    """Pool replaces a worker that dies; the replacement is started while the pool runs, so __main__ stays hidden
+    (and the thread limits stay set) until the pool has finished, not only while it starts."""
+    import os
+    from tfopt.local.opt.optrun import MultiStartConfig, run_optimizer_multistart
+    main = sys.modules["__main__"]
+    before = getattr(main, "__file__", None)
+    seen = []
+
+    def progress(done, total, result):
+        seen.append((getattr(main, "__file__", None), getattr(main, "__spec__", None),
+                     os.environ.get("OPENBLAS_NUM_THREADS")))
+
+    cfg = MultiStartConfig(n_starts=3, seed=5, method="scipy-slsqp", tol=1e-10, maxiter=20000, n_jobs=2)
+    p = problem
+    run_optimizer_multistart(p["x0"], p["bounds"], p["cons"], *p["args"], cfg=cfg, progress=progress)
+    assert len(seen) >= 3 and all(f is None and s is None and t == "1" for f, s, t in seen[:3]), seen
+    assert getattr(main, "__file__", None) == before
+
+
 def test_an_object_from_main_is_refused_before_the_workers_start(monkeypatch):
     import types
     from tfopt.local.opt.workers import solve_parallel
@@ -152,6 +172,20 @@ def test_a_missing_gravis_names_the_viz_extra(monkeypatch, tmp_path):
 
 
 # ------------------------------------------------------------------------------------ #29.3: the RNA-grid error
+
+def test_a_bad_row_without_a_site_is_named(tmp_path):
+    """A protein row has no Psite (NaN in the CSV); the error label must still name the gene, under pandas 3 too."""
+    config = write_example(tmp_path)
+    path = tmp_path / "data" / "input1.csv"
+    f = pd.read_csv(path)
+    row = f.index[f["Psite"].isna()][0]
+    f.loc[row, "5"] = np.nan
+    f.to_csv(path, index=False)
+    with copy_on_write():
+        report = api.validate(api.load_config(config))
+    detail = report.checks.set_index("check").loc["input1 time series values", "detail"]
+    assert not report.ok and str(f.loc[row, "GeneID"]) in detail and "nan" not in detail
+
 
 def test_rna_times_outside_the_ms_grid_are_named():
     from tfopt.processing.tfseries import align_to_rna

@@ -1,0 +1,11 @@
+metric,value,text
+Objective Value,4.6001122584206328e-13,
+SSE,1.6560404130314279e-11,
+MSE,4.6001122584206328e-13,
+RMSE,6.7824127406260328e-07,
+MAE,4.7892194258529009e-07,
+MAPE,4.6622401001995358e-05,
+R^2,0.99999999999427369,
+Prediction transform,,clip
+Method,,scipy-slsqp
+Targets with a negative prediction,0,

@@ -1,0 +1,5 @@
+condition,residual,tolerance,passed,source
+stationarity,1.1568645569440151e-07,1.0000000000000001e-05,True,estimated
+primal feasibility,2.2204460492503131e-16,1e-10,True,estimated
+dual feasibility,0,1e-10,True,estimated
+complementary slackness,0,1e-08,True,estimated

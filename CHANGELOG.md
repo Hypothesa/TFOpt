@@ -2,6 +2,12 @@
 
 See [`release-notes/`](release-notes) for users and [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for every commit.
 
+## 0.4.0
+
+- pandas 3 is supported (`pandas>=2.3.3,<4`); `fill_gaps` no longer fails on read-only arrays under pandas 3 (#28).
+- Parallel starts no longer run the calling script again: the workers are started without it, so no `__main__` guard is needed (#29).
+- `pip install "tfopt[viz]"` (pydot, gravis); clear messages for a missing package and for a missing Graphviz `dot`; the RNA-grid error names the times (#29).
+
 ## 0.3.3
 
 - `tfopt.TFOpt`: one class over a study folder, with plain methods for the fit, its tables, figures, checks and files. It calls the existing functions; results are unchanged.

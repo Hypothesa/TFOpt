@@ -6,6 +6,13 @@ All notable changes to **TFOpt** are documented here. Release notes for users ar
 This changelog is generated from the Git history with [git-cliff](https://git-cliff.org).
 
 
+## 0.4.0 - 2026-12-24
+
+
+### Fixed
+
+- Pandas 3, workers without the calling script, the viz extra, the RNA-grid error (#28, #29)
+
 ## 0.3.3 - 2026-12-24
 
 
@@ -18,6 +25,7 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 ### Documentation
 
 - Use it from Python (tfopt.TFOpt), and ptmcurve bundle layers in Inputs
+- **release:** Version 0.3.3, release notes and changelog; the 0.3.2 DOI
 
 ## 0.3.2 - 2026-12-22
 

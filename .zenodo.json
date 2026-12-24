@@ -2,7 +2,7 @@
   "title": "TFOpt: optimization-based estimation of transcription-factor contributions to mRNA time-series expression",
   "description": "TFOpt estimates how much each transcription factor (TF) contributes to the expression of its target mRNAs over time. For every target it fits the weights of its TFs (alpha, summing to one per target), and for every TF how its protein and phosphosite series combine into its activity (beta, summing to one per TF), by constrained optimization with SciPy SLSQP (exact constraints, analytic JAX gradients) and a seeded multistart, with KKT diagnostics. Every run writes a self-contained, checkable run bundle. All example data distributed with the software is synthetic.",
   "upload_type": "software",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "access_right": "open",
   "license": "BSD-3-Clause",
   "language": "eng",

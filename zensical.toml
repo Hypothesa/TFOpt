@@ -16,6 +16,7 @@ copyright = "BSD-3-Clause · Philomina Lillie Normann and Abhinav Mishra · All 
 nav = [
   { "Home" = "index.md" },
   { "Command line" = "Documentation/cli.md" },
+  { "Use it from Python" = "Documentation/python.md" },
   { "The TFOpt app" = "Documentation/app.md" },
   { "Run bundle" = "Documentation/bundle.md" },
   { "Tutorials" = [

@@ -6,6 +6,19 @@ All notable changes to **TFOpt** are documented here. Release notes for users ar
 This changelog is generated from the Git history with [git-cliff](https://git-cliff.org).
 
 
+## 0.3.3 - 2026-12-24
+
+
+### Added
+
+- Tfopt.TFOpt, one class over a study folder (fit, tables, figures)
+- **study:** Read a study layer from a ptmcurve bundle
+- Round 2 of tfopt.TFOpt (facade T10-T29)
+
+### Documentation
+
+- Use it from Python (tfopt.TFOpt), and ptmcurve bundle layers in Inputs
+
 ## 0.3.2 - 2026-12-22
 
 
@@ -16,6 +29,7 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 ### Documentation
 
 - Missing data in one place, outdated pages removed; version 0.3.2
+- **release:** Changelog for 0.3.2
 
 ### Tests
 

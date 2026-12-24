@@ -45,7 +45,7 @@ def test_site_configuration():
                                  "All example data is synthetic.")
     assert "Philomina Lillie Normann" in site["site_author"] and "Abhinav Mishra" in site["site_author"]
     top = [next(iter(entry)) for entry in site["nav"]]
-    assert top == ["Home", "Command line", "The TFOpt app", "Run bundle", "Tutorials", "API Reference",
+    assert top == ["Home", "Command line", "Use it from Python", "The TFOpt app", "Run bundle", "Tutorials", "API Reference",
                    "Changelog", "License", "Third-party licences", "Terms of use", "Documentation"]
 
     def files(nav):

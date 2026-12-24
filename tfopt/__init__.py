@@ -23,3 +23,11 @@ def _version():
 
 
 __version__ = _version()
+
+
+def __getattr__(name):
+    """``tfopt.TFOpt`` (tfopt.facade), imported on first use."""
+    if name == "TFOpt":
+        from tfopt.facade import TFOpt
+        return TFOpt
+    raise AttributeError(f"module 'tfopt' has no attribute {name!r}")

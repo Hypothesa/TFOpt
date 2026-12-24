@@ -18,7 +18,15 @@ component and target, so:
 - a study of several conditions needs the condition to fit;
 - a series without a value at each time of its layer is left out and listed, as is a row of a ``state`` series;
 - protein and phospho must be measured at the same times (they are one MS grid);
-- a layer read from a ptmcurve bundle is refused, and so is a study without a network.
+- a study without a network is refused.
+
+A layer may come from a ptmcurve bundle (``[[observables]] bundle = "<folder>"``, formats 2 and 3) by the rules of
+PhosKinTime's ``study/sources.py`` ``read_ptmcurve`` (read from its files, not imported): the raw observations of
+``observations.csv`` with ``used = true``, never the smooth curve (``curves.csv``); ``metadata.json`` ``dataset``
+declares ``time_unit`` and ``value_type``; the reference time of an intensity is ``contrasts.csv`` ``ref_time``, else
+``metadata.json`` ``statistics.ref_time`` (null: each series' first time). Each row's id is its ``ptm_id`` (a site layer)
+or ``protein`` (format 3), else ``ids.csv`` in the bundle (format 2, ``ptmweave map --key site_id``), else ``site_id``
+itself; a row without one is left out and listed. A technical replicate is the replicate ``<replicate>.<tech>``.
 """
 from __future__ import annotations
 
@@ -30,6 +38,7 @@ import numpy as np
 import pandas as pd
 
 from tfopt.processing.ids import STATUSES, is_accession, is_numbered_isoform, parse_id
+from tfopt.processing.timecols import format_time as _header
 from tfopt.processing.prepare import INCOMPLETE, NO_REFERENCE, Prepared, assemble, fill_series, value_type_name
 from tfopt.processing.ptmweave_net import read_network, sha256
 from tfopt.processing.timecols import format_time, parse_time_header, time_columns, to_minutes, unit_name
@@ -48,6 +57,9 @@ _ID_COLUMNS = ("protein", "gene", "residue", "position", "site", "ptm", "ptm_id"
                "sd")
 _PHOSPHO = ("phospho", "phosphorylation", "p", "ph", "phosphorylated")
 _DECLARED = ("time_unit", "value_type", "baseline")
+#: ptmcurve bundle formats read (ptmcurve 0.4.0 writes 2, 0.5.0 writes 3), as PhosKinTime reads them.
+BUNDLE_FORMATS = (2, 3)
+_BUNDLE_FILES = ("observations.csv", "metadata.json", "contrasts.csv", IDS)
 
 
 class StudyError(ValueError):
@@ -107,8 +119,19 @@ def _layout(root: Path) -> dict:
             raise StudyError(f"{mechanism.name} [[observables]]: layer {layer!r} is "
                              + ("given twice" if layer in layers else f"not one of {', '.join(LAYERS)}"))
         if "bundle" in e:
-            raise StudyError(f"layer {layer!r} is read from the ptmcurve bundle {e['bundle']!r}; TFOpt reads a layer from "
-                             f"a sheet of {data.name} only")
+            if "sheet" in e:
+                raise StudyError(f"{mechanism.name} [[observables]] layer {layer!r}: sheet and bundle; a layer has one "
+                                 "source")
+            if layer in book.sheet_names:
+                raise StudyError(f"layer {layer!r}: bundle {e['bundle']!r} and a sheet {layer!r} in {data.name}; one "
+                                 "source per layer (rename or remove the sheet)")
+            path = (root / str(e["bundle"])).resolve()
+            if root not in path.parents:
+                raise StudyError(f"[[observables]] {layer} bundle {e['bundle']!r} points outside the study folder")
+            if not path.is_dir():
+                raise StudyError(f"[[observables]] {layer} bundle {e['bundle']!r}: {path} not found")
+            layers[layer] = {"bundle": str(e["bundle"]), "path": path, "where": e.get("where") or {}}
+            continue
         sheet = e.get("sheet", layer)
         if sheet in _RESERVED:
             raise StudyError(f"layer {layer!r}: sheet {sheet!r} is reserved")
@@ -116,10 +139,10 @@ def _layout(root: Path) -> dict:
             if "sheet" in e:
                 raise StudyError(f"{mechanism.name} [[observables]] layer {layer!r}: {data.name} has no sheet {sheet!r}")
             continue
-        if sheet in [v["sheet"] for v in layers.values()]:
+        if sheet in [v.get("sheet") for v in layers.values()]:
             raise StudyError(f"sheet {sheet!r} feeds two layers")
         layers[layer] = {"sheet": sheet, "where": e.get("where") or {}}
-    used = [v["sheet"] for v in layers.values()]
+    used = [v["sheet"] for v in layers.values() if "sheet" in v]
     stray = [s for s in book.sheet_names if s not in used and s not in _RESERVED]
     if stray:
         raise StudyError(f"{data.name}: sheet(s) {', '.join(stray)} feed no layer. The sheets are mrna, protein and phospho "
@@ -130,7 +153,7 @@ def _layout(root: Path) -> dict:
         raise StudyError(f"{data.name}: neither a protein nor a phospho sheet; TFOpt needs the series of the TFs")
     declared = st.get("sources") or {}
     for name in declared:
-        if name not in used:
+        if name not in used and name not in [v.get("bundle") for v in layers.values()]:
             raise StudyError(f"[study.sources.{name}]: no layer reads {name!r}")
     if str(st.get("network", "")).strip().lower() == "none":
         raise StudyError("the study has no network ([study] network = \"none\"); TFOpt fits the network's tf->gene edges")
@@ -188,6 +211,8 @@ def _meta(layout) -> dict:
 
 
 def _baseline(v):
+    if isinstance(v, dict):  # per series, {(id, condition): time} (a ptmcurve bundle's contrasts.csv)
+        return {k: float(t) for k, t in v.items()}
     if str(v).strip().lower() == "first":
         return "first"
     return float(v)
@@ -251,6 +276,8 @@ def _key(rec: dict, site: bool) -> tuple:
 def _rows(layout, layer: str):
     """The rows of a layer's sheet that ``where`` selects: ``(records, row numbers, time columns, frame, label)``."""
     spec, site = layout["layers"][layer], LAYERS[layer]
+    if "bundle" in spec:
+        return _bundle_rows(spec, site)
     label = f"{layout['data'].name} sheet {spec['sheet']!r}"
     frame = _sheet(layout["book"], spec["sheet"], label)
     if "protein" not in frame.columns and "ptm_id" not in frame.columns:
@@ -275,6 +302,155 @@ def _rows(layout, layer: str):
     return records, numbers, times, frame, label
 
 
+def _reference_time(folder: Path, meta: dict, label: str):
+    """The reference time of a bundle's values: one time, ``"first"``, ``{(site_id, condition): time}`` or None."""
+    con = folder / "contrasts.csv"
+    if con.is_file():
+        c = pd.read_csv(con, usecols=["site_id", "condition", "ref_time"], dtype={"site_id": str, "condition": str},
+                        keep_default_na=False)
+        c["ref_time"] = pd.to_numeric(c["ref_time"], errors="coerce")
+        per = c.groupby(["site_id", "condition"])["ref_time"].agg(["nunique", "first"])
+        if (per["nunique"] > 1).any():
+            raise StudyError(f"{label}: contrasts.csv gives a series several ref_time values")
+        times = set(per["first"].astype(float))
+        if len(times) == 1:
+            return float(times.pop())
+        return {(str(k[0]), _clean(k[1]) or "default"): float(v) for k, v in per["first"].items()}
+    stats = meta.get("statistics")
+    if isinstance(stats, dict) and "ref_time" in stats:
+        return "first" if stats["ref_time"] is None else float(stats["ref_time"])
+    return None
+
+
+def _bundle_ids(folder: Path, obs: pd.DataFrame, meta: dict, site: bool, label: str):
+    """``({site_id: canonical id or None}, {site_id: (status, reason)} of those without one, where read)``."""
+    sids, missing = list(pd.unique(obs["site_id"])), {}
+    if "ptm_id" in obs.columns:  # format 3
+        col = "ptm_id" if site else "protein"
+        per = obs.groupby("site_id", sort=False)[col].agg(lambda v: sorted({_clean(x) for x in v}))
+        unresolved = (meta.get("identifiers") or {}).get("unresolved") or {}
+        why = ", ".join(f"{k} {v}" for k, v in sorted(unresolved.items())) or "not stated"
+        out, seen = {}, {}
+        for sid in sids:
+            vals = [v for v in per[sid] if v]
+            if len(vals) > 1:
+                raise StudyError(f"{label}: site_id {sid!r} has several {col} values {vals}")
+            if not vals and not site and is_accession(sid):
+                vals = [sid]  # a protein layer keyed on its accession
+            out[sid] = vals[0] if vals else None
+            if out[sid] is None:
+                missing[sid] = ("unresolved", f"no {col} in the bundle (metadata.json identifiers.unresolved: {why})")
+            elif out[sid] in seen:
+                raise StudyError(f"{label}: site_ids {seen[out[sid]]!r} and {sid!r} share {col} {out[sid]!r}; keep one "
+                                 "of them in ptmcurve's input")
+            else:
+                seen[out[sid]] = sid
+        return out, missing, "ptm_id"
+    ids_file = folder / IDS
+    if ids_file.is_file():  # format 2 with ptmweave map --key site_id
+        t = pd.read_csv(ids_file, dtype=str, keep_default_na=False)
+        need = {"site_id", "id", "status", "reason"} | ({"input"} if site else set())
+        if need - set(t.columns):
+            raise StudyError(f"{label}: {IDS} lacks {sorted(need - set(t.columns))}; it is ptmweave map --key site_id "
+                             "output (ptmweave >= 0.2.1)")
+        unknown = sorted(set(t["status"]) - set(STATUSES))
+        if unknown:
+            raise StudyError(f"{label} {IDS}: unknown status {unknown[0]!r}; known: {', '.join(STATUSES)}")
+        absent, extra = sorted(set(sids) - set(t["site_id"])), sorted(set(t["site_id"]) - set(sids))
+        dup = sorted(t.loc[t["site_id"].duplicated(), "site_id"])
+        if absent or extra or dup:
+            raise StudyError(f"{label}: {IDS} must list every site_id of observations.csv once ({len(absent)} missing, "
+                             f"{len(extra)} not in the data, {len(dup)} repeated; e.g. {(absent or extra or dup)[0]!r})")
+        out = {}
+        for r in t.to_dict("records"):
+            ok = r["status"] == "ok" and _clean(r["id"])
+            iso = site and ok and is_numbered_isoform(str(r.get("input", "")).strip().split(" ")[0])
+            out[r["site_id"]] = _clean(r["id"]) if ok and not iso else None
+            if iso:
+                missing[r["site_id"]] = ("isoform", "a site on a numbered isoform has no id")
+            elif not ok:
+                missing[r["site_id"]] = (r["status"] if r["status"] != "ok" else "unknown", _clean(r["reason"]) or "")
+        return out, missing, "ids.csv"
+    return {sid: sid for sid in sids}, missing, "site_id"
+
+
+def _bundle_rows(spec: dict, site: bool):
+    """The raw observations of a ptmcurve bundle as the rows of a sheet: one record per (site_id, condition, replicate),
+    one column per time. Sets ``spec["declared"]`` (metadata.json) and ``spec["record"]``."""
+    folder = spec["path"]
+    label = f"ptmcurve bundle {spec['bundle']}"
+    if "declared" in spec:
+        return spec["rows"]
+    for name in ("observations.csv", "metadata.json"):
+        if not (folder / name).is_file():
+            raise StudyError(f"{label}: {name} not found")
+    meta = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
+    if meta.get("format_version") not in BUNDLE_FORMATS:
+        raise StudyError(f"{label}: format_version {meta.get('format_version')!r}; TFOpt reads ptmcurve bundle formats "
+                         f"{', '.join(map(str, BUNDLE_FORMATS))} (ptmcurve 0.4.0 to 0.5.x)")
+    ds = meta.get("dataset") or {}
+    declared = {"time_unit": ds.get("time_unit"), "value_type": ds.get("value_type")}
+    ref = _reference_time(folder, meta, label)
+    obs = pd.read_csv(folder / "observations.csv", keep_default_na=False,
+                      dtype={"site_id": str, "condition": str, "replicate": str, "tech_replicate": str})
+    need = {"site_id", "condition", "replicate", "time", "value", "used"}
+    if need - set(obs.columns):
+        raise StudyError(f"{label}: observations.csv lacks {sorted(need - set(obs.columns))}")
+    n_all = len(obs)
+    used = obs["used"].astype(str).str.strip().str.lower().isin(["true", "1", "yes"])
+    obs = obs.loc[used].reset_index(drop=True)
+    id_of, missing, ids_from = _bundle_ids(folder, obs, meta, site, label)
+    obs["id"] = obs["site_id"].map(id_of)
+    kinds = {}
+    for cid in obs["id"].dropna().unique():
+        try:
+            accession, psite, ptm = parse_id(cid)
+        except ValueError:
+            raise StudyError(f"{label}: the id {cid!r} (from {ids_from}) is not a canonical id; TFOpt joins only on "
+                             "PROTEIN-RESIDUE-POSITION-PTM") from None
+        kinds[cid] = (bool(psite), ptm or "")
+    other = sorted(c for c, (is_site, _) in kinds.items() if is_site != site)
+    if other:
+        raise StudyError(f"{label}: {len(other)} {'protein ids' if site else 'site ids'} in a bundle of a "
+                         f"{'site' if site else 'protein'} layer (e.g. {other[0]!r}); a bundle holds one kind")
+    obs["ptm"] = obs["id"].map(lambda c: kinds[c][1] if isinstance(c, str) else "")
+    for column, want in spec["where"].items():
+        name = str(column).strip().lower().replace(" ", "_")
+        if name not in obs.columns:
+            raise StudyError(f"{label}: where names the column {column!r}, which the bundle does not have")
+        text = _ptm if name == "ptm" else _clean
+        wanted = {text(w) for w in (want if isinstance(want, (list, tuple)) else [want])}
+        obs = obs[obs[name].map(text).isin(wanted)]
+    tech = obs["tech_replicate"].map(_clean) if "tech_replicate" in obs.columns else pd.Series("", index=obs.index)
+    obs = obs.assign(replicate=[f"{r}.{t}" if t else r for r, t in zip(obs["replicate"].map(_clean), tech)],
+                     condition=obs["condition"].map(_clean).replace("", "default"),
+                     time=pd.to_numeric(obs["time"], errors="coerce"), value=pd.to_numeric(obs["value"], errors="coerce"))
+    obs = obs.dropna(subset=["time", "value"])
+    grid = sorted(obs["time"].unique())
+    times = [_header(t) for t in grid]
+    records, frames = [], []
+    for (sid, cond, rep), g in obs.groupby(["site_id", "condition", "replicate"], sort=False):
+        if g["time"].duplicated().any():
+            raise StudyError(f"{label}: site_id {sid!r} has two values at one time in condition {cond!r}, replicate "
+                             f"{rep!r}")
+        rec = {"ptm_id": id_of[sid] or "", "condition": cond, "replicate": rep, "site_id": sid}
+        if id_of[sid] is None:
+            rec["missing"] = missing[sid]
+        records.append(rec)
+        frames.append(g.set_index("time")["value"].reindex(grid).to_numpy(dtype=float))
+    frame = pd.DataFrame(np.array(frames).reshape(len(frames), len(grid)), columns=times)
+    if isinstance(ref, dict):  # contrasts.csv is keyed by site_id; the rows by canonical id
+        ref = {(id_of.get(sid), cond): t for (sid, cond), t in ref.items() if id_of.get(sid) is not None}
+    spec["declared"] = {**declared, **({"baseline": ref} if ref is not None else {})}
+    spec["record"] = {"bundle": spec["bundle"], "package_version": meta.get("version"),
+                      "format_version": meta.get("format_version"), "rows": int(n_all), "rows_used": int(used.sum()),
+                      "rows_layer": int(len(obs)), "tech_replicates": bool(any(tech)), "curves_read": False,
+                      "ids_from": ids_from, "site_ids_without_id": sorted(missing),
+                      "files": [n for n in _BUNDLE_FILES if (folder / n).is_file()]}
+    spec["rows"] = (records, list(range(2, len(records) + 2)), times, frame, label)
+    return spec["rows"]
+
+
 def entities(path) -> pd.DataFrame:
     """The entities of a study's rows without a ``ptm_id``: the input of ``ptmweave map`` (ids_input.csv)."""
     return _entities(_layout(study_root(path)))
@@ -283,6 +459,8 @@ def entities(path) -> pd.DataFrame:
 def _entities(layout) -> pd.DataFrame:
     keys = set()
     for layer in layout["layers"]:
+        if "bundle" in layout["layers"][layer]:
+            continue  # a bundle names its ids itself
         keys |= {_key(r, LAYERS[layer]) for r in _rows(layout, layer)[0] if not _clean(r.get("ptm_id"))}
     return pd.DataFrame(sorted(keys), columns=IDS_COLUMNS)
 
@@ -324,6 +502,9 @@ def _resolve(rec: dict, site: bool, table, label: str) -> dict:
 
     def refuse(status, reason):
         return {"id": None, "status": status, "reason": reason, "gene": gene or None}
+
+    if "missing" in rec:  # a bundle row without an id
+        return refuse(*rec["missing"])
 
     readable = None
     if is_accession(protein):
@@ -370,8 +551,15 @@ def _resolve(rec: dict, site: bool, table, label: str) -> dict:
 def _read_layer(layout, layer: str, table, meta: dict):
     """A layer as linear fold changes per row: ``(rows, declaration, times)``."""
     records, numbers, times, frame, label = _rows(layout, layer)
-    sheet = layout["layers"][layer]["sheet"]
-    decl = _declaration(label, **{"meta sheet": meta.get(sheet), f"[study.sources.{sheet}]": layout["declared"].get(sheet)})
+    spec = layout["layers"][layer]
+    if "bundle" in spec:
+        name = spec["bundle"]
+        decl = _declaration(label, **{"metadata.json": spec["declared"], f"[study.sources.{name}]":
+                                      layout["declared"].get(name)})
+    else:
+        sheet = spec["sheet"]
+        decl = _declaration(label, **{"meta sheet": meta.get(sheet),
+                                      f"[study.sources.{sheet}]": layout["declared"].get(sheet)})
     try:
         values = frame[times].apply(pd.to_numeric).to_numpy(dtype=float)
     except (TypeError, ValueError) as exc:
@@ -381,20 +569,26 @@ def _read_layer(layout, layer: str, table, meta: dict):
     if kind.startswith("log2"):
         values = np.exp2(values)
     at = None
-    if kind.endswith("intensity") and base != "first":
+    if kind.endswith("intensity") and not isinstance(base, (str, dict)):
         at = [k for k, t in enumerate(axis) if np.isclose(t, base, rtol=1e-9, atol=1e-12)]
         if not at:
             raise StudyError(f"{label}: the baseline {base:g} is not one of its times {axis}")
     rows = []
     for n, rec, v in zip(numbers, records, values):
         key = _key(rec, LAYERS[layer])
-        name = " ".join(x for x in (key[0] or key[1] or _clean(rec.get("ptm_id")), key[2] + key[3]) if x)
+        name = " ".join(x for x in (key[0] or key[1] or _clean(rec.get("ptm_id")) or _clean(rec.get("site_id")),
+                                    key[2] + key[3]) if x)
         row = {**_resolve(rec, LAYERS[layer], table, f"{label} row {n}"), "label": name, "entity": key, "values": v,
                "condition": _clean(rec.get("condition")) or "default", "replicate": _clean(rec.get("replicate")),
                "state": _clean(rec.get("state")), "reference": True}
         finite = np.flatnonzero(np.isfinite(v))
         if kind.endswith("intensity") and len(finite):
-            ref = v[finite[0]] if base == "first" else v[at[0]]
+            if isinstance(base, dict):
+                t = base.get((row["id"], row["condition"]))
+                hit = [k for k, x in enumerate(axis) if t is not None and np.isclose(x, t, rtol=1e-9, atol=1e-12)]
+                ref = v[hit[0]] if hit else np.nan
+            else:
+                ref = v[finite[0]] if base == "first" else v[at[0]]
             row["reference"] = bool(np.isfinite(ref) and ref != 0)
             row["values"] = v / ref if row["reference"] else v
         rows.append(row)
@@ -476,8 +670,9 @@ def prepare_study(path, condition=None, fill_gaps=False) -> Prepared:
     condition = str(condition) if condition is not None else (found[0] if found else "default")
     parts, left, record, declared = {}, [], {}, {}
     for layer, (rows, decl, axis) in read.items():
-        sheet = layout["layers"][layer]["sheet"]
-        label = f"{layout['data'].name} sheet {sheet!r}"
+        spec = layout["layers"][layer]
+        sheet = spec.get("sheet")
+        label = f"ptmcurve bundle {spec['bundle']}" if sheet is None else f"{layout['data'].name} sheet {sheet!r}"
         chosen = [r for r in rows if r["condition"] == condition]
         if not chosen:
             raise StudyError(f"{label} has no row of the condition {condition!r} (conditions of the study: "
@@ -485,9 +680,12 @@ def prepare_study(path, condition=None, fill_gaps=False) -> Prepared:
         series, out, measured = _combine(chosen, label)
         minutes = [to_minutes(t, decl["time_unit"]) for t in axis]
         parts[layer] = (series, minutes, measured)
-        declared[layer] = decl
         left += [(TABLE_OF[layer], *x) for x in dict.fromkeys(out)]
-        record[layer] = {"sheet": sheet, **decl, "times": axis, "series": 0,
+        source = {"sheet": sheet} if sheet is not None else {"bundle": spec["bundle"], "ptmcurve": spec["record"]}
+        shown = {f"{k[0]}|{k[1]}": t for k, t in decl["baseline"].items()} if isinstance(decl["baseline"], dict) \
+            else decl["baseline"]
+        declared[layer] = {**decl, "baseline": shown}
+        record[layer] = {**source, **decl, "baseline": shown, "times": axis, "series": 0,
                          "replicates": sorted({r["replicate"] for r in chosen if r["replicate"]})}
     ms = [k for k in ("protein", "phospho") if k in parts]
     grids = {k: [t for t, m in zip(parts[k][1], parts[k][2]) if m] for k in parts}
@@ -534,6 +732,9 @@ def prepare_study(path, condition=None, fill_gaps=False) -> Prepared:
         files["settings"] = layout["root"] / SETTINGS
     if table is not None:
         files.update(ids=layout["root"] / IDS, ids_input=layout["root"] / IDS_INPUT)
+    for layer, spec in layout["layers"].items():
+        for name in spec.get("record", {}).get("files", []):
+            files[f"bundle {layer} {name}"] = spec["path"] / name
     study = {"name": layout["name"], "condition": condition, "conditions": found, "layers": record,
              "network_storage": str(layout["study"].get("network_storage", "copy")),
              "files_sha256": {p.relative_to(layout["root"]).as_posix(): sha256(p) for p in files.values()}}

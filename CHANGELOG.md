@@ -4,6 +4,8 @@ See [`release-notes/`](release-notes) for users and [`docs/CHANGELOG.md`](docs/C
 
 ## 0.4.0
 
+- TFs without data (#26, KinOpt #22): conditional α (`Conditional`), unfitted β (`Status`), `tf_data_fallback = drop | error | drop_targets`, own-gene edges listed; bundle contract 1.2 (additive).
+- Opt-in `baseline_share` (b + Σα = 1) and opt-in penalties `alpha_uniform_strength`, `beta_uniform_strength`, `derivative_strength`, none with a default strength. Default fits are unchanged.
 - pandas 3 is supported (`pandas>=2.3.3,<4`); `fill_gaps` no longer fails on read-only arrays under pandas 3 (#28).
 - Parallel starts no longer run the calling script again: the workers are started without it, so no `__main__` guard is needed (#29).
 - `pip install "tfopt[viz]"` (pydot, gravis); clear messages for a missing package and for a missing Graphviz `dot`; the RNA-grid error names the times (#29).

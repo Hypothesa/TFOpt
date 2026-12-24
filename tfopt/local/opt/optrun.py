@@ -83,6 +83,8 @@ class MultiStartConfig:
     acceptance_tol: float = ACCEPTANCE_TOL
     prediction_transform: str = 'clip'
     threads_per_worker: int = 1
+    #: The optional penalties (``tfopt.local.objfn.penalties.build_penalties``); None: none.
+    penalties: object = None
 
 
 def multistart_config(settings, **overrides):
@@ -98,7 +100,8 @@ def multistart_config(settings, **overrides):
 
 
 class _Engine:
-    def __init__(self,bounds,lin_cons,args,method,maxiter,tol,feasibility_tol,allow_nonsmooth,prediction_transform='clip'):
+    def __init__(self,bounds,lin_cons,args,method,maxiter,tol,feasibility_tol,allow_nonsmooth,prediction_transform='clip',
+                 penalties=None):
         if prediction_transform not in PREDICTION_TRANSFORMS:
             raise ValueError(f'Unknown prediction_transform {prediction_transform!r}; choose from {PREDICTION_TRANSFORMS}')
         self.prediction_transform=prediction_transform
@@ -120,7 +123,7 @@ class _Engine:
             bounds[:,0]=np.maximum(bounds[:,0],0)
         self.geometry=ParameterGeometry(bounds,regs,starts,counts,n_genes,n_reg,lin_cons)
         self.tol,self.feasibility_tol,self.maxiter=tol,feasibility_tol,maxiter
-        self.fun=lambda x: objective_wrapper(x,*args,prediction_transform=prediction_transform)
+        self.fun=lambda x: objective_wrapper(x,*args,prediction_transform=prediction_transform,penalties=penalties)
         def original_stationarity(x):
             gradient = jax.grad(self.fun)(x)
             residual = x - self.geometry.project(x - gradient)
@@ -210,9 +213,10 @@ class _Engine:
 
 def run_optimizer(x0,bounds,lin_cons,expression_matrix,regulators,tf_protein_matrix,psite_tensor,n_reg,T_use,
                   n_genes,beta_start_indices,num_psites,loss_type,*,method='lbfgsb',maxiter=1000,tol=1e-7,
-                  feasibility_tol=1e-8,allow_nonsmooth=False,prediction_transform='clip',_engine=None):
+                  feasibility_tol=1e-8,allow_nonsmooth=False,prediction_transform='clip',_engine=None,penalties=None):
     args=(expression_matrix,regulators,tf_protein_matrix,psite_tensor,n_reg,T_use,n_genes,beta_start_indices,num_psites,loss_type)
-    engine=_engine or _Engine(bounds,lin_cons,args,method,maxiter,tol,feasibility_tol,allow_nonsmooth,prediction_transform)
+    engine=_engine or _Engine(bounds,lin_cons,args,method,maxiter,tol,feasibility_tol,allow_nonsmooth,prediction_transform,
+                              penalties)
     return engine.run(x0)
 
 
@@ -222,9 +226,12 @@ def run_optimizer_multistart(x0,bounds,lin_cons,expression_matrix,regulators,tf_
     """Multistart over cfg.n_starts starting points (see MultiStartConfig); ``progress(done, total, result)`` is
     called after each start (not for the polish run)."""
     cfg=cfg or MultiStartConfig()
+    if cfg.penalties is not None and run_optimizer_func is not run_optimizer:
+        raise ValueError('cfg.penalties needs the built-in run_optimizer (a custom run_optimizer_func would fit '
+                         'without them)')
     args=(expression_matrix,regulators,tf_protein_matrix,psite_tensor,n_reg,T_use,n_genes,beta_start_indices,num_psites,loss_type)
     engine=_Engine(bounds,lin_cons,args,cfg.method,cfg.maxiter,cfg.tol,cfg.feasibility_tol,cfg.allow_nonsmooth,
-                   cfg.prediction_transform)
+                   cfg.prediction_transform,cfg.penalties)
     starts=generate_multistart_x0(x0,bounds,cfg.n_starts,cfg.seed,cfg.jitter_frac,cfg.p_random,geometry=engine.geometry)
     # Reuse one solver/JIT closure and avoid CPU-process JAX oversubscription.
     def solve(value):
@@ -234,7 +241,7 @@ def run_optimizer_multistart(x0,bounds,lin_cons,expression_matrix,regulators,tf_
 
     parallel = cfg.n_jobs != 1 and run_optimizer_func is run_optimizer
     payload = (bounds,lin_cons,args,cfg.method,cfg.maxiter,cfg.tol,cfg.feasibility_tol,cfg.allow_nonsmooth,
-               cfg.prediction_transform)
+               cfg.prediction_transform,cfg.penalties)
 
     def solve_all(values, report=None):
         # Parallel worker processes (spawned, thread-limited) or sequential in this process; input order is kept.

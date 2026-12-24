@@ -60,7 +60,10 @@ def penalty_scale(expression_matrix, T_use=None):
 
 
 def objective_(x, expression_matrix, regulators, tf_protein_matrix, psite_tensor, n_reg, T_use, n_genes,
-               beta_start_indices, num_psites, loss_type, lam1=1e-6, lam2=1e-6, prediction_transform="clip"):
+               beta_start_indices, num_psites, loss_type, lam1=1e-6, lam2=1e-6, prediction_transform="clip",
+               penalties=None):
+    """The fitted objective: the loss, the scaled regularisation of losses 5 and 6 and, when given, the optional
+    penalties (``tfopt.local.objfn.penalties.Penalties``; None: none, as before)."""
     pred = compute_predictions(x, regulators, tf_protein_matrix, psite_tensor, n_reg, T_use, n_genes, beta_start_indices,
                                num_psites, prediction_transform)
     residual = jnp.asarray(expression_matrix, dtype=jnp.float64)[:, :T_use] - pred
@@ -72,9 +75,13 @@ def objective_(x, expression_matrix, regulators, tf_protein_matrix, psite_tensor
     beta = jnp.asarray(x, dtype=jnp.float64)[n_genes*n_reg:]
     regularization = jnp.where(loss_type == 5, lam1*jnp.sum(jnp.abs(beta)) + lam2*jnp.dot(beta,beta),
                               jnp.where(loss_type == 6, lam1*jnp.dot(beta,beta), 0.))
-    return jnp.mean(terms) + penalty_scale(expression_matrix, T_use) * regularization
+    total = jnp.mean(terms) + penalty_scale(expression_matrix, T_use) * regularization
+    if penalties is not None:
+        total = total + penalties.total(x, pred)
+    return total
 
 def objective_wrapper(x, expression_matrix, regulators, tf_protein_matrix, psite_tensor, n_reg, T_use, n_genes,
-                      beta_start_indices, num_psites, loss_type, prediction_transform="clip"):
+                      beta_start_indices, num_psites, loss_type, prediction_transform="clip", penalties=None):
     return objective_(x, expression_matrix, regulators, tf_protein_matrix, psite_tensor, n_reg, T_use, n_genes,
-                      beta_start_indices, num_psites, loss_type, prediction_transform=prediction_transform)
+                      beta_start_indices, num_psites, loss_type, prediction_transform=prediction_transform,
+                      penalties=penalties)

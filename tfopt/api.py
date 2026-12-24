@@ -111,6 +111,12 @@ class RunConfig:
             its mRNA that does not change, with b_i + sum α = 1 and 0 <= b_i <= 1. The reported α sum to 1 over the
             TFs; b_i is Alpha Values "Baseline Share". Default False (no baseline, as before). KinOpt's
             ``baseline_share``.
+        alpha_uniform_strength, beta_uniform_strength, derivative_strength (float | None): Optional penalties
+            (``tfopt.local.objfn.penalties``), each off unless set to a number above 0, with no default strength:
+            towards uniform α per target, towards uniform β per TF with several series, and on the difference of the
+            observed and predicted slopes over time. Scaled by ``penalty_scale``, so a strength means the same
+            whatever the size of the changes in the data. KinOpt's names. alpha_uniform_strength is refused with
+            baseline_share.
     """
 
     input1: Path | None = None
@@ -154,6 +160,9 @@ class RunConfig:
     fill_gaps: bool = False
     tf_data_fallback: str = 'drop'
     baseline_share: bool = False
+    alpha_uniform_strength: float | None = None
+    beta_uniform_strength: float | None = None
+    derivative_strength: float | None = None
 
     def __post_init__(self):
         from tfopt.local.objfn.minfn import PREDICTION_TRANSFORMS
@@ -197,6 +206,12 @@ class RunConfig:
         check_fallback(self.tf_data_fallback)
         if not isinstance(self.baseline_share, bool):
             raise ValueError(f'baseline_share must be true or false, got {self.baseline_share!r}')
+        from tfopt.local.objfn.penalties import PENALTY_SETTINGS, check_strength
+        for name in PENALTY_SETTINGS:
+            setattr(self, name, check_strength(name, getattr(self, name)))
+        if self.baseline_share and self.alpha_uniform_strength is not None:
+            raise ValueError('alpha_uniform_strength is not available with baseline_share: the uniform shares would '
+                             'include the baseline; set one of them')
         if int(self.n_starts) < 1:
             raise ValueError('n_starts must be at least 1')
         if not float(self.lower_bound) <= float(self.upper_bound):
@@ -728,12 +743,25 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
         get_optimization_parameters(expression_matrix, tf_protein_matrix, n_reg, T_use, psite_labels_arr,
                                     num_psites, c.lower_bound, c.upper_bound, regulators=regulators,
                                     seed=c.start_seed)
+    from tfopt.local.objfn.penalties import SUMMARY_LABELS, build_penalties, strengths_record
+    strengths = strengths_record(c.alpha_uniform_strength, c.beta_uniform_strength, c.derivative_strength)
+    try:
+        penalties = build_penalties(*strengths.values(), expression_matrix=expression_matrix,
+                                    time_points=c.time_points, regulators=regulators, n_reg=n_reg, n_genes=n_genes,
+                                    beta_start_indices=beta_start_indices, num_psites=num_psites, T_use=T_use)
+    except ValueError as exc:
+        raise InputError(str(exc)) from exc
+    if penalties is not None:
+        logger.info('[Penalties] ' + ', '.join(f'{k} = {v}' for k, v in strengths.items() if v is not None)
+                    + f'; scale {penalties.scale:.6g}')
+        if penalties.beta_strength is not None and penalties.n_tfs == 0:
+            logger.warning('beta_uniform_strength: no TF has several series, so the penalty is 0')
     cfg = multistart_config({'method': c.method, 'n_starts': c.n_starts, 'jitter_frac': c.jitter_scale,
                              'seed': c.seed, 'p_random': c.p_random, 'maxiter': c.maxiter, 'tol': c.tol,
                              'n_jobs': c.n_jobs, 'threads_per_worker': c.threads_per_worker,
                              'allow_nonsmooth': c.allow_nonsmooth, 'feasibility_tol': c.feasibility_tol,
                              'acceptance_tol': c.acceptance_tol},
-                            prediction_transform=transform)
+                            prediction_transform=transform, penalties=penalties)
     logger.info(f'[Multistart] method={cfg.method} n_starts={cfg.n_starts} jitter={cfg.jitter_frac} '
                 f'seed={cfg.seed} start_seed={c.start_seed} n_jobs={cfg.n_jobs} '
                 f'threads_per_worker={cfg.threads_per_worker}')
@@ -779,9 +807,10 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
                                                          num_psites, reg_map, gene_ids, tf_ids, psite_labels_arr,
                                                          tf_sources)
 
-    def objective(x, loss=loss_type):
+    def objective(x, loss=loss_type, with_penalties=True):  # the fitted objective (KKT), or the data loss alone
         return objective_(x, expression_matrix, regulators, tf_protein_matrix, psite_tensor, n_reg, T_use, n_genes,
-                          beta_start_indices, num_psites, loss, prediction_transform=transform)
+                          beta_start_indices, num_psites, loss, prediction_transform=transform,
+                          penalties=penalties if with_penalties else None)
 
     geom_bounds = [(max(lo, 0.), hi) for lo, hi in bounds] if result.method == 'non-negative' else bounds
     geometry = ParameterGeometry(geom_bounds, regulators, beta_start_indices, num_psites, n_genes, n_reg, lin_cons)
@@ -796,6 +825,8 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
 
     predictions = np.asarray(compute_predictions(fit_x, regulators, tf_protein_matrix, psite_tensor, n_reg, T_use,
                                                  n_genes, beta_start_indices, num_psites, transform))
+    penalty_values = {} if penalties is None else \
+        {f'penalty_{k}': float(v) for k, v in penalties.terms(fit_x, predictions).items()}
     from tfopt.local.utils.params import prediction_check
     raw = np.asarray(compute_predictions(fit_x, regulators, tf_protein_matrix, psite_tensor, n_reg, T_use, n_genes,
                                          beta_start_indices, num_psites, 'none'))  # before the transform
@@ -818,7 +849,9 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
                           prediction_check=pred_check, time_points=c.time_points, genes=prepared.genes,
                           entities=prepared.entities, metadata=metadata,
                           conditional={t['target_id'] for t in tf_data['conditional_targets']}, beta_status=status,
-                          baseline=None if shares is None else dict(zip(gene_ids, shares)))
+                          baseline=None if shares is None else dict(zip(gene_ids, shares)),
+                          penalties=None if penalties is None else
+                          {SUMMARY_LABELS[k[len('penalty_'):]]: v for k, v in penalty_values.items()})
     if c.fit_analysis and c.plots:
         from tfopt.fitanalysis.helper import Plotter
         plotter = Plotter(workbook, out_dir)
@@ -828,10 +861,11 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
             getattr(plotter, name)()
 
     metrics = fit_metrics(expression_matrix, predictions)
-    data_loss = float(objective(fit_x, loss_type if loss_type < 5 else 0))
+    data_loss = float(objective(fit_x, loss_type if loss_type < 5 else 0, with_penalties=False))
     loss_record = {'loss_version': LOSS_VERSION,
                    'penalty_scale': float(penalty_scale(expression_matrix, T_use)) if loss_type in (5, 6) else None}
-    diagnostics = {**loss_record, 'data_fitting_loss': data_loss, 'regularization_loss': result.fun - data_loss,
+    diagnostics = {**loss_record, 'data_fitting_loss': data_loss,
+                   'regularization_loss': result.fun - data_loss - sum(penalty_values.values()), **penalty_values,
                    'constraint_penalty': 0., 'total_penalized_objective': result.penalized_fun,
                    'start_seed': c.start_seed, 'prediction_transform': transform, 'n_starts': cfg.n_starts,
                    'jitter_frac': cfg.jitter_frac, 'seed': cfg.seed, 'n_jobs': cfg.n_jobs,
@@ -875,7 +909,8 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
         'tf_data': tf_data,
         **({} if shares is None else {'baseline_share': _baseline_record(gene_ids, shares)}),
         'negative_predictions': negative,
-        'loss': {'type': loss_type, 'name': LOSS_TYPES[loss_type], **loss_record},
+        'loss': {'type': loss_type, 'name': LOSS_TYPES[loss_type], **loss_record, **strengths,
+                 'penalties': None if penalties is None else penalties.record()},
         'kkt': {'source': kkt.source, 'passed': kkt.passed, 'conditions': kkt.conditions.to_dict(orient='records')},
     }
     (out_dir / 'run_config.json').write_text(json.dumps(provenance, indent=2, default=str))

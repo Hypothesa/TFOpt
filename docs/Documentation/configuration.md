@@ -50,6 +50,9 @@ Use a new `results_dir` for each run: outputs in an existing folder are overwrit
 | `ms_alignment` | `by_time` | How input1 series are taken at the RNA times: `by_time` (copied where the MS grid has the time, PCHIP-interpolated over the MS grid otherwise) or `legacy_position` (the last columns, positionally; control runs only, logged with a warning) |
 | `tf_protein_source` | `protein_then_mrna` | The base series $X_i$ of each TF: `protein_then_mrna` (its input1 protein row, else its input3 mRNA; a TF with neither is fitted from its phosphosites), `mrna`, or `legacy_first_site` (its first phosphosite row, the behaviour before T6; control runs only). See [TF Base Series](tfopt/tf_series.md) |
 | `fill_gaps` | `false` | Fill a missing protein or phosphosite value between two measured times instead of leaving the series out. See [Missing data](inputs.md#missing-data) |
+| `tf_data_fallback` | `drop` | A TF without any series: `drop` (its edges; the α of its targets are marked conditional), `error` or `drop_targets`. See [Missing data](inputs.md#missing-data) |
+| `baseline_share` | `false` | Fit a baseline share b per target. See [Baseline share and penalties](#baseline-share-and-penalties) |
+| `alpha_uniform_strength`, `beta_uniform_strength`, `derivative_strength` | none (off) | Optional penalties; each is off unless set to a number above 0. See [Baseline share and penalties](#baseline-share-and-penalties) |
 | `lower_bound`, `upper_bound` | -4.0, 4.0 | Bounds of β (α is always between 0 and 1) |
 | `loss_type` | 5 | 0 MSE, 1 MAE, 2 soft L1, 3 Cauchy, 4 arctan, 5 elastic net, 6 Tikhonov (see [Metrics](metrics.md)) |
 | `prediction_transform` | `clip` | Transform of the summed prediction, in the objective and in Estimated: `clip` (max(0, x); its gradient is zero where the prediction is below zero), `none` (predictions may be negative) or `softplus` (log(1 + exp(x)), smooth and positive). Recorded in the Optimization Results sheet ("Prediction transform"), `diagnostics.json` and the run bundle; fit-analysis applies the transform a workbook records (clip for older workbooks) |
@@ -58,6 +61,36 @@ Use a new `results_dir` for each run: outputs in an existing folder are overwrit
 
 TFOpt has no built-in time grid: times come from the column names of the data files. The shipped `config.toml` declares
 neither `time_unit` nor `value_type`, so a run with it stops until you do. See [Inputs](inputs.md) for the conversions.
+
+## Baseline share and penalties
+
+Each of these is off by default; with all of them off a fit gives the same α, β and objective as TFOpt 0.3. They
+carry KinOpt's names (issue #22 of KinOpt; #26 of TFOpt).
+
+**Baseline share** (`baseline_share = true`, `--baseline-share`). Each target gets a share $b_i$ that does not change:
+
+$$\hat m_i(t) = \mathrm{transform}\Big(b_i + (1 - b_i)\sum_{TF} \alpha_{i,TF}\, A_{TF}(t)\Big),\qquad
+0 \le b_i \le 1,\quad \sum_{TF}\alpha_{i,TF} = 1.$$
+
+It is fitted as one more regulator of every target, a series of ones, so the bounds and the sum-to-one constraints are
+those of any fit, and the prediction stays 1 where every series is 1. The results give the TFs' α (summing to 1 over
+the TFs, as without the setting) and $b_i$ apart: Alpha Values `Baseline Share`, and `Baseline High` above 0.95 (the
+TFs explain almost nothing of that target). The KKT sheets keep the fitted vector, the baseline included. The
+reconstruction and the knockouts of the analyses add $b_i$. Not with `alpha_uniform_strength`.
+
+**Penalties.** Each is added to the objective when its strength λ is set, scaled by $s$ = `penalty_scale` (the mean over
+the targets of the variance over time of the observed mRNA, as the penalties of losses 5 and 6):
+
+| Setting | Term |
+|---|---|
+| `alpha_uniform_strength` | $\lambda_\alpha s \sum_{i,TF} (\alpha_{i,TF} - 1/\lvert TF(i)\rvert)^2 / n_\text{targets}$: towards equal shares of a target's TFs |
+| `beta_uniform_strength` | $\lambda_\beta s \sum (\beta_{TF,j} - 1/\lvert S(TF)\rvert)^2 / n$: towards equal β, over the $n$ TFs with several series |
+| `derivative_strength` | $\lambda_d s\, \mathrm{mean}\big((\dot m - \dot{\hat m})^2\big) / v$: slopes between successive RNA times, time as a fraction of the span (λ has no unit), $v$ the mean variance of the observed slopes |
+
+With the squared-error losses (0, 5, 6) the same strength gives the same weights whatever the size of the changes in
+the data. The gradients are JAX's, exact. Each strength and $s$ are recorded (`run_config.json` `loss`), and each
+term's value at the fit (`diagnostics.json` `penalty_*`, Optimization Results). No strength has a default: choose it
+for your data and compare the fits, for example by cross-validation over the RNA times.
 
 ## `[tfopt.modes.local]`
 

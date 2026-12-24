@@ -57,6 +57,8 @@ applies the options given on the command line:
 | `--tf-protein-source` | `tf_protein_source` | `protein_then_mrna` (default), `mrna`, `legacy_first_site` (control only) |
 | `--ms-alignment` | `ms_alignment` | `by_time` (default), `legacy_position` (control only) |
 | `--fill-gaps` | `fill_gaps` | fill a missing protein or phosphosite value between two measured times; see [Inputs](inputs.md#missing-data) |
+| `--tf-data-fallback` | `tf_data_fallback` | `drop` (default), `error`, `drop_targets`; see [Inputs](inputs.md#missing-data) |
+| `--baseline-share` | `baseline_share` | fit a baseline share per target; see [Configuration](configuration.md#baseline-share-and-penalties) |
 | `--n-jobs` | parallel workers | integer (-1: all cores) |
 | `--no-plots`, `--no-fit-analysis`, `--no-report`, `--no-bundle` | skip the plots, the fit-analysis figures, the report and LaTeX tables, the run bundle | |
 

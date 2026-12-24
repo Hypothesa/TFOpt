@@ -24,6 +24,7 @@ def save_results_to_excel(
         conditional=None,
         beta_status=None,
         baseline=None,
+        penalties=None,
 ):
     """
     Save the optimization results to an Excel file.
@@ -55,6 +56,7 @@ def save_results_to_excel(
         beta_status (dict, optional): TF -> ``fitted`` or ``fixed_single_series``: Beta Values gains "Status".
         baseline (dict, optional): Target -> baseline share b (``tfopt.local.optcon.baseline``; the α given sum to 1
             over the TFs): Alpha Values gains "Baseline Share" and "Baseline High" (b above HIGH_BASELINE).
+        penalties (dict, optional): Label -> value of the optional penalties at the fit, rows of Optimization Results.
     """
     from tfopt.processing.prepare import entity_id
     from tfopt.processing.timecols import format_time
@@ -119,6 +121,7 @@ def save_results_to_excel(
                "Prediction transform": prediction_transform,  # I2: transform used in the objective and Estimated
                **({} if method is None else {"Method": method}),  # as KinOpt 0.11's Summary rows
                **({} if baseline is None else {"Baseline share": "fitted (Alpha Values, Baseline Share)"}),
+               **({} if penalties is None else dict(penalties)),
                **({} if prediction_check is None else
                   {"Targets with a negative prediction": int(prediction_check["negative"].sum())})}
     df_metrics = pd.DataFrame(metrics.items(), columns=["Metric", "Value"])

@@ -76,7 +76,11 @@ It is fitted as one more regulator of every target, a series of ones, so the bou
 those of any fit, and the prediction stays 1 where every series is 1. The results give the TFs' α (summing to 1 over
 the TFs, as without the setting) and $b_i$ apart: Alpha Values `Baseline Share`, and `Baseline High` above 0.95 (the
 TFs explain almost nothing of that target). The KKT sheets keep the fitted vector, the baseline included. The
-reconstruction and the knockouts of the analyses add $b_i$. Not with `alpha_uniform_strength`.
+reconstruction and the knockouts of the analyses add $b_i$. `multistart_params.npz` holds every start's α over the
+TFs and β (`X`, `params`), and $b_i$ apart (`baseline_share`): a reader that rebuilds predictions from it must add
+$b_i$. With losses 5 and 6 the regularisation of β includes the baseline's β (fixed at 1): the objective is then
+larger by a constant, the fit is the same, and objectives are comparable only between runs with the same setting.
+Not with `alpha_uniform_strength`.
 
 **Penalties.** Each is added to the objective when its strength λ is set, scaled by $s$ = `penalty_scale` (the mean over
 the targets of the variance over time of the observed mRNA, as the penalties of losses 5 and 6):
@@ -89,7 +93,7 @@ the targets of the variance over time of the observed mRNA, as the penalties of 
 
 With the squared-error losses (0, 5, 6) the same strength gives the same weights whatever the size of the changes in
 the data. The gradients are JAX's, exact. Each strength and $s$ are recorded (`run_config.json` `loss`), and each
-term's value at the fit (`diagnostics.json` `penalty_*`, Optimization Results). No strength has a default: choose it
+term's value at the fit (`diagnostics.json` `penalty_term_*`, Optimization Results). No strength has a default: choose it
 for your data and compare the fits, for example by cross-validation over the RNA times.
 
 ## `[tfopt.modes.local]`

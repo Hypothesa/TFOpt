@@ -715,8 +715,11 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
             ms_time_points=c.ms_time_points, rna_time_points=c.time_points, with_sources=True,
             tf_data_fallback=c.tf_data_fallback, with_tf_data=True)
     except ValueError as exc:
-        if c.tf_data_fallback == 'error' and 'tf_data_fallback' in str(exc):
-            raise InputError(str(exc)) from exc
+        if (c.tf_data_fallback == 'error' and 'tf_data_fallback' in str(exc)) \
+                or 'No genes with regulators' in str(exc):  # e.g. drop_targets left no target
+            raise InputError(str(exc) + ('' if c.tf_data_fallback != 'drop_targets' else
+                                         ' (tf_data_fallback = drop_targets left out every target that lost a TF)')) \
+                from exc
         raise
     from tfopt.processing.tfdata import beta_status, own_gene_note
     for entry in (*tf_data['tfs_with_data'], *tf_data['tfs_without_data']):
@@ -733,8 +736,11 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     if c.baseline_share:
         from tfopt.local.optcon.baseline import add_baseline
         report_reg_map, report_sources = {g: list(t) for g, t in reg_map.items()}, dict(tf_sources)
-        tf_ids = add_baseline(tf_ids, tf_protein, tf_psite_data, tf_psite_labels, reg_map, tf_sources, gene_ids,
-                              len(tf_time_cols))
+        try:
+            tf_ids = add_baseline(tf_ids, tf_protein, tf_psite_data, tf_psite_labels, reg_map, tf_sources, gene_ids,
+                                  len(tf_time_cols))
+        except ValueError as exc:
+            raise InputError(str(exc)) from exc
     fixed_arrays, T_use = prepare_data(gene_ids, expr_matrix, tf_ids, tf_protein, tf_psite_data, tf_psite_labels,
                                        tf_time_cols, reg_map)
     (expression_matrix, regulators, tf_protein_matrix, psite_tensor, n_reg, _, psite_labels_arr,
@@ -826,7 +832,7 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     predictions = np.asarray(compute_predictions(fit_x, regulators, tf_protein_matrix, psite_tensor, n_reg, T_use,
                                                  n_genes, beta_start_indices, num_psites, transform))
     penalty_values = {} if penalties is None else \
-        {f'penalty_{k}': float(v) for k, v in penalties.terms(fit_x, predictions).items()}
+        {f'penalty_term_{k}': float(v) for k, v in penalties.terms(fit_x, predictions).items()}
     from tfopt.local.utils.params import prediction_check
     raw = np.asarray(compute_predictions(fit_x, regulators, tf_protein_matrix, psite_tensor, n_reg, T_use, n_genes,
                                          beta_start_indices, num_psites, 'none'))  # before the transform
@@ -851,7 +857,7 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
                           conditional={t['target_id'] for t in tf_data['conditional_targets']}, beta_status=status,
                           baseline=None if shares is None else dict(zip(gene_ids, shares)),
                           penalties=None if penalties is None else
-                          {SUMMARY_LABELS[k[len('penalty_'):]]: v for k, v in penalty_values.items()})
+                          {SUMMARY_LABELS[k[len('penalty_term_'):]]: v for k, v in penalty_values.items()})
     if c.fit_analysis and c.plots:
         from tfopt.fitanalysis.helper import Plotter
         plotter = Plotter(workbook, out_dir)
@@ -904,7 +910,7 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
         'values': prepared.values,
         'weight_signs': WEIGHT_SIGNS,
         'genes': prepared.genes,
-        'tf_sources': source_counts(tf_sources.values()),
+        'tf_sources': source_counts(report_sources.values()),
         'gaps': prepared.gaps,
         'tf_data': tf_data,
         **({} if shares is None else {'baseline_share': _baseline_record(gene_ids, shares)}),

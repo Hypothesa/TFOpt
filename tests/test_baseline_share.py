@@ -106,3 +106,15 @@ def test_split_rescales_alpha_and_removes_the_baseline_beta():
 def test_the_setting_is_checked():
     with pytest.raises(ValueError, match="baseline_share"):
         api.RunConfig(study="x", baseline_share="yes")
+
+
+def test_the_baseline_is_not_counted_among_the_tf_sources(made_with_baseline, tmp_path):
+    rc = json.loads((made_with_baseline.results_dir / "run_config.json").read_text())
+    plain = json.loads((_run(write_example_study(tmp_path / "s")).results_dir / "run_config.json").read_text())
+    assert rc["tf_sources"] == plain["tf_sources"]
+
+
+def test_a_tf_named_like_the_baseline_is_refused():
+    from tfopt.local.optcon.baseline import BASELINE, add_baseline
+    with pytest.raises(ValueError, match="baseline"):
+        add_baseline([BASELINE], {}, {}, {}, {}, {}, [], 3)

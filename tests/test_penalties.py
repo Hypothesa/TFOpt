@@ -123,8 +123,8 @@ def test_a_strong_uniform_alpha_penalty_pulls_alpha_to_uniform(study, tmp_path):
     assert rec["scale"] > 0 and rec["beta_uniform"] is None and rec["derivative"] is None
     diag = json.loads((r.results_dir / "diagnostics.json").read_text())
     metrics = pd.read_excel(r.workbook, sheet_name="Optimization Results").set_index("Metric")["Value"]
-    assert float(metrics[SUMMARY_LABELS["alpha_uniform"]]) == pytest.approx(diag["penalty_alpha_uniform"])
-    assert diag["data_fitting_loss"] + diag["penalty_alpha_uniform"] == pytest.approx(r.best_objective, rel=1e-9)
+    assert float(metrics[SUMMARY_LABELS["alpha_uniform"]]) == pytest.approx(diag["penalty_term_alpha_uniform"])
+    assert diag["data_fitting_loss"] + diag["penalty_term_alpha_uniform"] == pytest.approx(r.best_objective, rel=1e-9)
     assert r.kkt is not None
 
 

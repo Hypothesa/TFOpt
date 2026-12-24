@@ -146,3 +146,19 @@ def test_a_tf_regulating_its_own_gene_is_listed(tmp_path):
     own = _manifest(r.bundle)["tf_data"]["own_gene_edges"]
     assert own == [{"source_id": TFC, "target_id": TFC, "series": "mrna"}]
     assert any(w["code"] == "own_gene_edges" for w in _manifest(r.bundle)["warnings"])
+
+
+def test_drop_targets_that_leaves_no_target_is_an_input_error(tmp_path):
+    import shutil
+    from tfopt.processing.ptmweave_net import convert_input4
+    config = write_example(tmp_path)
+    _, _, edges = example_tables()
+    extra = pd.DataFrame([(TFD, g) for g in (G1, G2, G3)], columns=["Source", "Target"])  # TFD has no data
+    with tempfile.TemporaryDirectory() as tmp:
+        table = f"{tmp}/input4.csv"
+        pd.concat([edges, extra], ignore_index=True).to_csv(table, index=False)
+        shutil.rmtree(tmp_path / "data" / "network")
+        convert_input4(table, tmp_path / "data" / "network", licence="BSD-3-Clause (invented example data)",
+                       redistributable=True)
+    with pytest.raises(api.InputError, match="drop_targets"):
+        api.run(api.load_config(config, **FAST, tf_data_fallback="drop_targets"), quiet=True)

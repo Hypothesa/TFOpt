@@ -197,12 +197,17 @@ def _signal_tables(run_config, results_dir, inputs) -> tuple[dict, pd.DataFrame]
     for gene in wb.observed.index:
         group = wb.alpha[wb.alpha["mRNA"] == gene]
         total = np.zeros(len(times))
+        b = float(wb.baseline.get(gene, 0.0)) if wb.baseline is not None else 0.0
         for tf, a in zip(group["TF"], group["Value"].astype(float)):
             act = activity.get(tf)
             # As tfopt.fitanalysis.regulatory.analyze: only a zero α permits a TF without a complete activity.
             c = np.zeros(len(times)) if a == 0 else np.full(len(times), np.nan) if act is None else a * act
+            if b:  # baseline_share: (1 - b) α A, and b added to the sum
+                c = (1.0 - b) * c
             total = total + c
             contrib_rows += [(gene, tf, float(tm), v) for tm, v in zip(times, c)]
+        if b:
+            total = b + total
         estimated = wb.estimated.loc[gene].to_numpy(dtype=float)
         err = float(np.max(np.abs(_transform(total, wb.prediction_transform) - estimated))) if len(group) else np.nan
         recon_rows.append((gene, err if np.isfinite(err) else None, RECONSTRUCTION_TOL,
@@ -269,7 +274,9 @@ def build_tables(results_dir) -> tuple[dict, dict]:
         "mrna": alpha["mRNA"], "tf": alpha["TF"], "alpha": alpha["Value"], "target_id": alpha["target_id"],
         "source_id": alpha["source_id"], "target_gene": alpha["target_gene"], "tf_gene": alpha["tf_gene"],
         "network_sign": [sign.get((tf, m)) for tf, m in zip(alpha["TF"], alpha["mRNA"])],
-        "conditional": alpha["Conditional"].astype(bool) if "Conditional" in alpha else None})
+        "conditional": alpha["Conditional"].astype(bool) if "Conditional" in alpha else None,
+        "baseline_share": alpha["Baseline Share"].astype(float) if "Baseline Share" in alpha else None,
+        "baseline_high": alpha["Baseline High"].astype(bool) if "Baseline High" in alpha else None})
     entities = sheets["Entities"]
     t["entities"] = pd.DataFrame({c: entities[c] for c in ("table", "input", "id", "gene")})
     t["regulator_weights"] = pd.DataFrame({"tf": beta["TF"], "component": beta["PSite"].map(_site),
@@ -659,8 +666,13 @@ def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MA
             table = _typed_table("tf_series", ctx["tf_series"], spec)
             pq.write_table(table, path)
             record(path, "resim", table="tf_series", rows=table.num_rows)
-            model = {"equation": "prediction_i(t) = transform(sum_TF alpha_i,TF * (beta_TF,0 * X_TF(t) + "
-                                 "sum_s beta_TF,s * S_TF,s(t)))",
+            baseline = (rc.get("baseline_share") or {}).get("enabled", False)
+            model = {"equation": ("prediction_i(t) = transform(b_i + (1 - b_i) * sum_TF alpha_i,TF * (beta_TF,0 * "
+                                  "X_TF(t) + sum_s beta_TF,s * S_TF,s(t)))") if baseline else
+                                 ("prediction_i(t) = transform(sum_TF alpha_i,TF * (beta_TF,0 * X_TF(t) + "
+                                  "sum_s beta_TF,s * S_TF,s(t)))"),
+                     **({"baseline": "tables/edge_weights.parquet (mrna, baseline_share): b_i, the share of target "
+                                     "i that does not change"} if baseline else {}),
                      "transform": rc["config"]["prediction_transform"],
                      "transforms": {"clip": "max(0, x)", "none": "x", "softplus": "log(1 + exp(x))"},
                      "alpha": "tables/edge_weights.parquet (mrna, tf, alpha)",

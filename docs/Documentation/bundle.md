@@ -169,6 +169,8 @@ Fitted TF weights α: one row per (mRNA, TF) edge used by the fit (the workbook'
 | `tf_gene` | string | yes |  | gene symbol of the TF, for display only |
 | `network_sign` | int64 | yes |  | sign of the network edge: +1 activating, -1 inhibiting, 0 unknown or sources that disagree; not used by the fit; null if the edge table is not available |
 | `conditional` | bool | yes |  | the target lost a TF without data (tf_data_fallback = drop): its α sum to 1 over the TFs that are left, so they can hold the share of the dropped ones (manifest tf_data); null for a run that recorded no tf_data (TFOpt 0.3 and earlier) |
+| `baseline_share` | float64 | yes |  | b_i, the target's baseline share (setting baseline_share): prediction = transform(b_i + (1 - b_i) * sum alpha A), with alpha summing to 1 over the TFs; null without the setting |
+| `baseline_high` | bool | yes |  | baseline_share above 0.95: the target's TFs explain almost nothing of it; null without the setting |
 
 ### `tables/regulator_weights.parquet` (core)
 

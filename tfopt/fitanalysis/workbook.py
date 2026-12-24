@@ -104,6 +104,8 @@ class Workbook:
     metrics: pd.DataFrame
     times: np.ndarray
     prediction_transform: str = 'clip'
+    #: Baseline share b per target (Alpha Values "Baseline Share", setting baseline_share); None without it.
+    baseline: pd.Series | None = None
 
 
 def load_workbook(source, time_points=None):
@@ -137,6 +139,12 @@ def load_workbook(source, time_points=None):
             raise ValueError(f'{name}: non-finite coefficients')
     if ((alpha['Value'] < -1e-8) | (alpha['Value'] > 1 + 1e-8)).any():
         raise ValueError('Alpha Values must lie in [0,1]')
+    baseline = None
+    if 'Baseline Share' in alpha.columns:  # prediction = transform(b + (1 - b) * sum alpha A)
+        alpha['Baseline Share'] = pd.to_numeric(alpha['Baseline Share'], errors='raise')
+        baseline = alpha.groupby('mRNA', sort=False)['Baseline Share'].first()
+        if not np.isfinite(baseline).all() or ((baseline < -1e-8) | (baseline > 1 + 1e-8)).any():
+            raise ValueError('Alpha Values: Baseline Share must lie in [0,1]')
     if not alpha.empty and not np.allclose(alpha.groupby('mRNA')['Value'].sum(), 1., atol=1e-6, rtol=0):
         raise ValueError('Alpha Values must sum to one per target')
     for tf, group in beta.groupby('TF', sort=False):
@@ -154,7 +162,7 @@ def load_workbook(source, time_points=None):
     transform = str(row.iloc[0]).strip() if len(row) else 'clip'   # workbooks before I2 used clip
     if transform not in ('clip', 'none', 'softplus'):
         raise ValueError(f'Optimization Results: unknown Prediction transform {transform!r}')
-    return Workbook(alpha, beta, obs, est, metrics, times, transform)
+    return Workbook(alpha, beta, obs, est, metrics, times, transform, baseline)
 
 
 def workbook_signals(input1, beta, observed, rna_times, input3=None, ms_time_points=None, alignment='by_time'):

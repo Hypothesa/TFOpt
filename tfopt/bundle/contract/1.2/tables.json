@@ -60,6 +60,18 @@
           "dtype": "bool",
           "nullable": true,
           "description": "the target lost a TF without data (tf_data_fallback = drop): its α sum to 1 over the TFs that are left, so they can hold the share of the dropped ones (manifest tf_data); null for a run that recorded no tf_data (TFOpt 0.3 and earlier)"
+        },
+        {
+          "name": "baseline_share",
+          "dtype": "float64",
+          "nullable": true,
+          "description": "b_i, the target's baseline share (setting baseline_share): prediction = transform(b_i + (1 - b_i) * sum alpha A), with alpha summing to 1 over the TFs; null without the setting"
+        },
+        {
+          "name": "baseline_high",
+          "dtype": "bool",
+          "nullable": true,
+          "description": "baseline_share above 0.95: the target's TFs explain almost nothing of it; null without the setting"
         }
       ]
     },

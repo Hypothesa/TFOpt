@@ -11,7 +11,8 @@ TF's input1 protein row (else its input3 mRNA), S_TF,s its own input1 phosphosit
 the network (ptmweave-network/1). Version 1.0 is frozen: bundles written by TFOpt 0.2 and earlier are still checked
 against it. 1.1 adds columns, the table entities and manifest sections; it removes and retypes nothing. 1.1 is frozen
 too: 1.2 adds the columns ``edge_weights.conditional`` and ``regulator_weights.beta_status`` and the manifest section
-``tf_data`` (issue #26, as KinOpt's contract 1.2), again removing and retyping nothing. The tables follow KinOpt's contract where the concept is the same, with mRNA targets instead of
+``tf_data`` (issue #26, as KinOpt's contract 1.2), and ``edge_weights.baseline_share`` and ``baseline_high`` (the
+setting baseline_share), again removing and retyping nothing. The tables follow KinOpt's contract where the concept is the same, with mRNA targets instead of
 phosphosites and TFs instead of kinases.
 
 Usage:
@@ -57,7 +58,12 @@ TABLES = {
                                  c("conditional", B, True, description="the target lost a TF without data "
                                    "(tf_data_fallback = drop): its α sum to 1 over the TFs that are left, so they can "
                                    "hold the share of the dropped ones (manifest tf_data); null for a run that "
-                                   "recorded no tf_data (TFOpt 0.3 and earlier)")]},
+                                   "recorded no tf_data (TFOpt 0.3 and earlier)"),
+                                 c("baseline_share", F, True, description="b_i, the target's baseline share "
+                                   "(setting baseline_share): prediction = transform(b_i + (1 - b_i) * sum alpha A), "
+                                   "with alpha summing to 1 over the TFs; null without the setting"),
+                                 c("baseline_high", B, True, description="baseline_share above 0.95: the target's "
+                                   "TFs explain almost nothing of it; null without the setting")]},
     "regulator_weights": {"core": True, "description": "Fitted TF-component weights β (the workbook's Beta Values): "
                           "per TF one TF-level row (component null; its series is given by source) and one row per "
                           "own phosphosite. Σ β = 1 per TF.",

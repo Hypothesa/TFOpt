@@ -36,8 +36,9 @@ def _transform(values, transform):
     raise ValueError(f'Unknown prediction transform {transform!r}')
 
 
-def remove_regulator(contributions, alpha, index, renormalize=False, transform='clip'):
-    """Fixed-parameter removal, not refitting; the final transform follows TFOpt (default clip)."""
+def remove_regulator(contributions, alpha, index, renormalize=False, transform='clip', baseline=0.):
+    """Fixed-parameter removal, not refitting; the final transform follows TFOpt (default clip). ``baseline``: the
+    target's baseline share b, kept (the contributions are then (1 - b) alpha A)."""
     contributions = np.asarray(contributions, dtype=float)
     alpha = np.asarray(alpha, dtype=float)
     if contributions.ndim != 2 or len(alpha) != len(contributions) or not 0 <= index < len(alpha):
@@ -46,6 +47,8 @@ def remove_regulator(contributions, alpha, index, renormalize=False, transform='
     if renormalize:
         mass = np.delete(alpha, index).sum()
         remaining = remaining / mass if mass > 0 else np.zeros(contributions.shape[1])
+    if baseline:
+        remaining = baseline + remaining
     return _transform(remaining, transform)
 
 
@@ -164,9 +167,13 @@ def analyze(workbook, input1=None, input3=None, *, lower_bound=-4., upper_bound=
         alpha_rows.append({'mRNA': gene, 'n_regulators': len(tfs), 'alpha_sum': alpha.sum(),
                            'n_zero_alpha': int((alpha == 0).sum()), 'alpha_max': alpha.max() if len(alpha) else np.nan})
         complete = bool(tfs) and all(tf in effects or a == 0 for tf, a in zip(tfs, alpha))
+        b = float(workbook.baseline.get(gene, 0.)) if getattr(workbook, 'baseline', None) is not None else 0.
         contributions = np.stack([a*effects[tf] if tf in effects else np.zeros(n_time) if a == 0
                                   else np.full(n_time, np.nan) for tf, a in zip(tfs, alpha)]) if tfs else np.empty((0, n_time))
-        predicted = _transform(contributions.sum(axis=0), workbook.prediction_transform) if complete \
+        if b:  # baseline_share: a TF contributes (1 - b) alpha A; the prediction is b + their sum
+            contributions = (1. - b) * contributions
+        signal = contributions.sum(axis=0)
+        predicted = _transform(b + signal if b else signal, workbook.prediction_transform) if complete \
             else np.full(n_time, np.nan)
         targets[gene] = {'tfs': tfs, 'alpha': alpha, 'contributions': contributions, 'prediction': predicted,
                          'observed': observed, 'estimated': estimated, 'complete': complete}
@@ -197,7 +204,7 @@ def analyze(workbook, input1=None, input3=None, *, lower_bound=-4., upper_bound=
                 entry[f'absolute_auc_{label}'] = auc(np.abs(contribution[indices]), times[indices]) if known and len(indices) else np.nan
                 entry[f'signed_auc_{label}'] = auc(contribution[indices], times[indices]) if known and len(indices) else np.nan
             edge_rows.append(entry)
-            knockout = remove_regulator(contributions, alpha, index, renormalize, workbook.prediction_transform) \
+            knockout = remove_regulator(contributions, alpha, index, renormalize, workbook.prediction_transform, b) \
                 if complete else np.full(n_time, np.nan)
             ko_rows.append({'mRNA': gene, 'TF': tf, 'complete': complete, 'renormalize_alpha': renormalize,
                 'analysis': 'fixed-parameter removal; no refitting',

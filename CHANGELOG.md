@@ -2,6 +2,11 @@
 
 See [`release-notes/`](release-notes) for users and [`docs/CHANGELOG.md`](docs/CHANGELOG.md) for every commit.
 
+## 0.3.3
+
+- `tfopt.TFOpt`: one class over a study folder, with plain methods for the fit, its tables, figures, checks and files. It calls the existing functions; results are unchanged.
+- A study layer can be read from a ptmcurve bundle (raw observations only), as PhosKinTime reads it.
+
 ## 0.3.2
 
 - Fit a TF that has phosphosites but no protein and no mRNA from its sites; it was dropped with its edges. Results change for studies with such TFs.

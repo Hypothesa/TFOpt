@@ -104,6 +104,9 @@ class RunConfig:
         condition (str | None): The condition of the study to fit; required when its data have several.
         fill_gaps (bool): Fill a missing protein or phosphosite value between two measured times by interpolation (PCHIP)
             instead of leaving the series out. mRNA is never filled. Default False.
+        tf_data_fallback (str): A TF without any series (``tfopt.processing.tfdata``): ``drop`` (default: only its
+            edges; the targets keep their other TFs, whose α are flagged as conditional), ``error`` (the run stops)
+            or ``drop_targets`` (every target that loses a TF is left out). KinOpt's ``kinase_data_fallback``.
     """
 
     input1: Path | None = None
@@ -145,6 +148,7 @@ class RunConfig:
     study: Path | None = None
     condition: str | None = None
     fill_gaps: bool = False
+    tf_data_fallback: str = 'drop'
 
     def __post_init__(self):
         from tfopt.local.objfn.minfn import PREDICTION_TRANSFORMS
@@ -184,6 +188,8 @@ class RunConfig:
             raise ValueError(f"loss_type {self.loss_type!r} is not supported; choose from 0..6")
         if not isinstance(self.fill_gaps, bool):
             raise ValueError(f'fill_gaps must be true or false, got {self.fill_gaps!r}')
+        from tfopt.processing.tfdata import check_fallback
+        check_fallback(self.tf_data_fallback)
         if int(self.n_starts) < 1:
             raise ValueError('n_starts must be at least 1')
         if not float(self.lower_bound) <= float(self.upper_bound):
@@ -370,11 +376,12 @@ def validate(config: RunConfig) -> ValidationReport:
     """`validate_inputs` with the inputs and declarations of a RunConfig."""
     c = config
     if c.study is not None:
-        return _validate(lambda: _prepare(c), c.ms_time_points, c.time_points, c.tf_protein_source, c.ms_alignment)
+        return _validate(lambda: _prepare(c), c.ms_time_points, c.time_points, c.tf_protein_source, c.ms_alignment,
+                         c.tf_data_fallback)
     return validate_inputs(c.input1, c.input3, network=c.network, ids=c.ids, time_unit=c.time_unit,
                            value_type=c.value_type, baseline=c.baseline, ms_time_points=c.ms_time_points,
                            time_points=c.time_points, tf_protein_source=c.tf_protein_source,
-                           ms_alignment=c.ms_alignment, fill_gaps=c.fill_gaps)
+                           ms_alignment=c.ms_alignment, fill_gaps=c.fill_gaps, tf_data_fallback=c.tf_data_fallback)
 
 
 def _prepare(c):
@@ -399,7 +406,8 @@ def _grid_errors(prepared, ms_time_points, time_points) -> list:
 
 def validate_inputs(input1, input3, input4=None, *, ms_time_points=None, time_points=None,
                     tf_protein_source='protein_then_mrna', ms_alignment='by_time', network=None, ids=None,
-                    time_unit=None, value_type=None, baseline=None, fill_gaps=False) -> ValidationReport:
+                    time_unit=None, value_type=None, baseline=None, fill_gaps=False,
+                    tf_data_fallback='drop') -> ValidationReport:
     """Check the inputs before a run: declarations, headers, ids, values, duplicates, coverage and what a run drops.
 
     The inputs are prepared as a run prepares them (``tfopt.processing.prepare``); a missing declaration, a positional
@@ -416,6 +424,7 @@ def validate_inputs(input1, input3, input4=None, *, ms_time_points=None, time_po
         ms_time_points, time_points (list[float] | None): Configured times in minutes, checked against the files.
         tf_protein_source, ms_alignment (str): As the run settings.
         network, ids, time_unit, value_type, baseline, fill_gaps: As the run settings.
+        tf_data_fallback (str): As the run setting; ``error`` makes a TF without data an error, the others a warning.
 
     Returns:
         ValidationReport: Checks, coverage and what a run would skip.
@@ -427,10 +436,11 @@ def validate_inputs(input1, input3, input4=None, *, ms_time_points=None, time_po
             raise ValueError(INPUT4_MESSAGE)
         return prepare_inputs(input1, input3, network, ids=ids, time_unit=time_unit, value_type=value_type,
                               baseline=baseline, fill_gaps=fill_gaps)
-    return _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignment)
+    return _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignment, tf_data_fallback)
 
 
-def _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignment) -> ValidationReport:
+def _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignment,
+              tf_data_fallback='drop') -> ValidationReport:
     """The checks of `validate_inputs` on the tables ``prepare()`` returns."""
     rows = []
 
@@ -485,18 +495,23 @@ def _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignm
     reg = regulation_map(d4)
     targets_rna = set(d3['GeneID'].astype(str).str.strip())
     edges = [(tf, gene) for gene, tfs in reg.items() for tf in tfs]
+    from tfopt.processing.tfdata import error_message, own_gene_note, tf_data_record
+    record = tf_data_record(reg, series.sources, series.excluded, targets_rna, tf_data_fallback)
+    left_out_targets = set(record['targets_dropped'])
     drop = []
     for tf, gene in edges:
         if gene not in targets_rna:
             drop.append((tf, gene, 'target has no input3 row'))
         elif tf not in series.sources:
             drop.append((tf, gene, f"TF has {series.excluded.get(tf, 'no input1 or input3 series')}"))
+        elif gene in left_out_targets:
+            drop.append((tf, gene, 'target lost a TF without data (tf_data_fallback = drop_targets)'))
     dropped_edges = {(tf, g) for tf, g, _ in drop}
     used_edges = [(tf, g) for tf, g in edges if (tf, g) not in dropped_edges]
     targets = sorted({g for _, g in edges})
     targets_used = sorted({g for _, g in used_edges})
     for g in sorted(set(targets) - set(targets_used)):
-        if g in targets_rna:
+        if g in targets_rna and g not in left_out_targets:
             drop.append(('', g, 'target has no regulator with a series'))
     used_tfs = sorted({tf for tf, _ in used_edges})
     kinds = source_counts(series.sources[tf] for tf in used_tfs)
@@ -508,8 +523,20 @@ def _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignm
     notes = gap_notes(prepared, series.sources, tf_protein_source)
     add('gaps in TF series', 'warning' if notes else 'ok', len(notes), '; '.join(notes[:10]))
     n_tf_drop = sum(1 for _, _, r in drop if r.startswith('TF '))
-    add('TF without series', 'warning' if n_tf_drop else 'ok', coverage['tfs_excluded'],
-        f'{n_tf_drop} edges dropped' if n_tf_drop else '')
+    if tf_data_fallback == 'error' and record['tfs_without_data']:
+        add('TF without series', 'error', coverage['tfs_excluded'], error_message(record))
+    else:
+        add('TF without series', 'warning' if n_tf_drop else 'ok', coverage['tfs_excluded'],
+            f'{n_tf_drop} edges dropped' if n_tf_drop else '')
+    n_cond = len(record['conditional_targets'])
+    add('targets that lost a TF', 'warning' if n_cond or record['targets_dropped'] else 'ok',
+        n_cond + len(record['targets_dropped']),
+        (f"conditional alpha: {', '.join(t['target_id'] for t in record['conditional_targets'][:10])}" if n_cond else
+         f"left out (tf_data_fallback = drop_targets): {', '.join(record['targets_dropped'][:10])}"
+         if record['targets_dropped'] else ''))
+    own = record['own_gene_edges']
+    add('TFs regulating their own gene', 'warning' if own else 'ok', len(own),
+        '; '.join(own_gene_note(e) for e in own[:10]))
     n_target_drop = sum(1 for _, _, r in drop if r.startswith('target'))
     add('target dropped', 'warning' if n_target_drop else 'ok', n_target_drop,
         ', '.join(sorted({g for _, g, r in drop if r.startswith('target')})[:10]))
@@ -648,10 +675,24 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     workbook = out_dir / c.out_file
     transform, loss_type = c.prediction_transform, c.loss_type
 
-    (gene_ids, expr_matrix, expr_time_cols, tf_ids, tf_protein, tf_psite_data, tf_psite_labels, tf_time_cols,
-     reg_map, tf_sources) = load_and_filter_data(
-        **model_inputs, source=c.tf_protein_source, alignment=c.ms_alignment,
-        ms_time_points=c.ms_time_points, rna_time_points=c.time_points, with_sources=True)
+    try:
+        (gene_ids, expr_matrix, expr_time_cols, tf_ids, tf_protein, tf_psite_data, tf_psite_labels, tf_time_cols,
+         reg_map, tf_sources, tf_data) = load_and_filter_data(
+            **model_inputs, source=c.tf_protein_source, alignment=c.ms_alignment,
+            ms_time_points=c.ms_time_points, rna_time_points=c.time_points, with_sources=True,
+            tf_data_fallback=c.tf_data_fallback, with_tf_data=True)
+    except ValueError as exc:
+        if c.tf_data_fallback == 'error' and 'tf_data_fallback' in str(exc):
+            raise InputError(str(exc)) from exc
+        raise
+    from tfopt.processing.tfdata import beta_status, own_gene_note
+    for entry in (*tf_data['tfs_with_data'], *tf_data['tfs_without_data']):
+        entry['gene'] = prepared.genes.get(entry['tf'])
+    if tf_data['conditional_targets']:
+        logger.warning(f"{len(tf_data['conditional_targets'])} target(s) lost a TF without data; their alpha are "
+                       f"conditional: {', '.join(t['target_id'] for t in tf_data['conditional_targets'][:10])}")
+    for edge in tf_data['own_gene_edges']:
+        logger.warning(own_gene_note(edge))
     for note in gap_notes(prepared, tf_sources, c.tf_protein_source):
         logger.warning(f'Gap in a TF series: {note}')
     fixed_arrays, T_use = prepare_data(gene_ids, expr_matrix, tf_ids, tf_protein, tf_psite_data, tf_psite_labels,
@@ -686,6 +727,7 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
                                                 out_path=out_dir / 'multistart_fun_vs_rank_runtime.png',
                                                 figsize=(8, 8))
 
+    status = {tf: beta_status(1 + int(num_psites[k])) for k, tf in enumerate(tf_ids)}
     final_x, final_alpha, final_beta = postprocess_results(result, n_alpha, n_genes, n_reg, beta_start_indices,
                                                            num_psites, reg_map, gene_ids, tf_ids, psite_labels_arr,
                                                            tf_sources)
@@ -727,7 +769,8 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
                           predictions, result.fun, reg_map, filename=workbook, tf_sources=tf_sources,
                           prediction_transform=transform, kkt_report=kkt, method=result.method,
                           prediction_check=pred_check, time_points=c.time_points, genes=prepared.genes,
-                          entities=prepared.entities, metadata=metadata)
+                          entities=prepared.entities, metadata=metadata,
+                          conditional={t['target_id'] for t in tf_data['conditional_targets']}, beta_status=status)
     if c.fit_analysis and c.plots:
         from tfopt.fitanalysis.helper import Plotter
         plotter = Plotter(workbook, out_dir)
@@ -781,6 +824,7 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
         'genes': prepared.genes,
         'tf_sources': source_counts(tf_sources.values()),
         'gaps': prepared.gaps,
+        'tf_data': tf_data,
         'negative_predictions': negative,
         'loss': {'type': loss_type, 'name': LOSS_TYPES[loss_type], **loss_record},
         'kkt': {'source': kkt.source, 'passed': kkt.passed, 'conditions': kkt.conditions.to_dict(orient='records')},

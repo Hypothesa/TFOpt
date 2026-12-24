@@ -168,6 +168,7 @@ Fitted TF weights α: one row per (mRNA, TF) edge used by the fit (the workbook'
 | `target_gene` | string | yes |  | gene symbol of the target, for display only |
 | `tf_gene` | string | yes |  | gene symbol of the TF, for display only |
 | `network_sign` | int64 | yes |  | sign of the network edge: +1 activating, -1 inhibiting, 0 unknown or sources that disagree; not used by the fit; null if the edge table is not available |
+| `conditional` | bool | yes |  | the target lost a TF without data (tf_data_fallback = drop): its α sum to 1 over the TFs that are left, so they can hold the share of the dropped ones (manifest tf_data); null for a run that recorded no tf_data (TFOpt 0.3 and earlier) |
 
 ### `tables/regulator_weights.parquet` (core)
 
@@ -184,6 +185,7 @@ Fitted TF-component weights β (the workbook's Beta Values): per TF one TF-level
 | `source_id` | string | no |  | canonical id of the TF (= tf) |
 | `site_id` | string | yes |  | canonical id of the row: the TF's accession, or ACC-S-15-phospho for its phosphosite |
 | `tf_gene` | string | yes |  | gene symbol of the TF, for display only |
+| `beta_status` | string | yes |  | how the TF's β were obtained: fitted (two or more series), or fixed_single_series (one series: β = 1 by the constraint, not from the data); null for a run of TFOpt 0.3 or earlier |
 
 ### `tables/observed.parquet` (core)
 

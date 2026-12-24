@@ -21,6 +21,8 @@ def save_results_to_excel(
         genes=None,
         metadata=None,
         entities=None,
+        conditional=None,
+        beta_status=None,
 ):
     """
     Save the optimization results to an Excel file.
@@ -47,6 +49,9 @@ def save_results_to_excel(
             gains target_id, source_id, target_gene and tf_gene, Beta Values source_id, site_id and tf_gene.
         metadata (dict, optional): Provenance, written as the two-column sheet "Metadata" (key, value).
         entities (DataFrame, optional): The entity table, written as the sheet "Entities".
+        conditional (set, optional): Targets that lost a TF without data (``tfopt.processing.tfdata``): Alpha Values
+            gains "Conditional", true on their rows.
+        beta_status (dict, optional): TF -> ``fitted`` or ``fixed_single_series``: Beta Values gains "Status".
     """
     from tfopt.processing.prepare import entity_id
     from tfopt.processing.timecols import format_time
@@ -83,6 +88,10 @@ def save_results_to_excel(
                                    target_gene=df_alpha["mRNA"].map(genes), tf_gene=df_alpha["TF"].map(genes))
         df_beta = df_beta.assign(source_id=df_beta["TF"], tf_gene=df_beta["TF"].map(genes),
                                  site_id=[entity_id(tf, s) for tf, s in zip(df_beta["TF"], df_beta["PSite"])])
+    if conditional is not None:
+        df_alpha["Conditional"] = df_alpha["mRNA"].isin(set(conditional))
+    if beta_status is not None:
+        df_beta["Status"] = df_beta["TF"].map(beta_status)
 
     # --- Residuals ---
     residuals = expression_matrix - predictions

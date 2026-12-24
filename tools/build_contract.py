@@ -2,14 +2,16 @@
 """Write the TFOpt run-bundle contract (maintainer tool, not shipped in the package as code).
 
 Writes ``manifest.schema.json`` and ``tables.json`` in phoskintime-vis's contract format (as KinOpt's
-``tools/build_contract.py``) to both ``tfopt/bundle/contract/1.1/`` (packaged; read by the bundle writer and
-``tfopt bundle --check``) and ``contracts/tfopt/1.1/`` (published). A test checks that the two copies are identical
+``tools/build_contract.py``) to both ``tfopt/bundle/contract/<VERSION>/`` (packaged; read by the bundle writer and
+``tfopt bundle --check``) and ``contracts/tfopt/<VERSION>/`` (published). A test checks that the two copies are identical
 and equal to this file. Also regenerates the table reference in ``docs/Documentation/bundle.md``.
 
 TFOpt's model: target mRNA_i(t) = transform(Σ_TF α_i,TF · (β_TF,0 · X_TF(t) + Σ_s β_TF,s · S_TF,s(t))), with X_TF the
 TF's input1 protein row (else its input3 mRNA), S_TF,s its own input1 phosphosites and the TF → mRNA edges from
 the network (ptmweave-network/1). Version 1.0 is frozen: bundles written by TFOpt 0.2 and earlier are still checked
-against it. 1.1 adds columns, the table entities and manifest sections; it removes and retypes nothing. The tables follow KinOpt's contract where the concept is the same, with mRNA targets instead of
+against it. 1.1 adds columns, the table entities and manifest sections; it removes and retypes nothing. 1.1 is frozen
+too: 1.2 adds the columns ``edge_weights.conditional`` and ``regulator_weights.beta_status`` and the manifest section
+``tf_data`` (issue #26, as KinOpt's contract 1.2), again removing and retyping nothing. The tables follow KinOpt's contract where the concept is the same, with mRNA targets instead of
 phosphosites and TFs instead of kinases.
 
 Usage:
@@ -19,7 +21,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "1.1"
+VERSION = "1.2"
 S, I, F, B = "string", "int64", "float64", "bool"
 
 
@@ -51,7 +53,11 @@ TABLES = {
                                  TF_GENE,
                                  c("network_sign", I, True, description="sign of the network edge: +1 activating, -1 "
                                    "inhibiting, 0 unknown or sources that disagree; not used by the fit; null if the "
-                                   "edge table is not available")]},
+                                   "edge table is not available"),
+                                 c("conditional", B, True, description="the target lost a TF without data "
+                                   "(tf_data_fallback = drop): its α sum to 1 over the TFs that are left, so they can "
+                                   "hold the share of the dropped ones (manifest tf_data); null for a run that "
+                                   "recorded no tf_data (TFOpt 0.3 and earlier)")]},
     "regulator_weights": {"core": True, "description": "Fitted TF-component weights β (the workbook's Beta Values): "
                           "per TF one TF-level row (component null; its series is given by source) and one row per "
                           "own phosphosite. Σ β = 1 per TF.",
@@ -62,7 +68,10 @@ TABLES = {
                                         "workbooks without the Source column"),
                                       c("beta", F), c("lower", F, description="lower bound of β"),
                                       c("upper", F, description="upper bound of β"),
-                                      c("source_id", S, description="canonical id of the TF (= tf)"), SITE_ID, TF_GENE]},
+                                      c("source_id", S, description="canonical id of the TF (= tf)"), SITE_ID, TF_GENE,
+                                      c("beta_status", S, True, description="how the TF's β were obtained: fitted (two "
+                                        "or more series), or fixed_single_series (one series: β = 1 by the "
+                                        "constraint, not from the data); null for a run of TFOpt 0.3 or earlier")]},
     "observed": {"core": True, "description": "Observed mRNA series (the workbook's Observed sheet, input3 rows of "
                  "the fitted targets), tidy.", "columns": SERIES},
     "estimated": {"core": True, "description": "Estimated mRNA series of the selected start (prediction with the "
@@ -217,8 +226,8 @@ def _input(names):
 
 MANIFEST_SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://github.com/bibymaths/TFOpt/contracts/tfopt/1.1/manifest.schema.json",
-    "title": "TFOpt run bundle manifest, bundle_schema 1.1",
+    "$id": f"https://github.com/bibymaths/TFOpt/contracts/tfopt/{VERSION}/manifest.schema.json",
+    "title": f"TFOpt run bundle manifest, bundle_schema {VERSION}",
     "type": "object",
     "required": ["bundle_schema", "bundle_id", "created_utc", "producer", "workflows", "model", "config",
                  "config_sha256", "parameter_order_sha256", "seeds", "inputs", "source_inputs", "files", "missing",
@@ -290,6 +299,24 @@ MANIFEST_SCHEMA = {
                                  "conditions": {"type": "array", "items": {"type": "string"}},
                                  "layers": {"type": "object"}, "network_storage": {"type": "string"},
                                  "files_sha256": {"type": "object"}}},
+        # TFs without data and what tf_data_fallback did with their edges (tfopt.processing.tfdata; issue #26)
+        "tf_data": {"type": "object",
+                    "required": ["fallback", "tfs_without_data", "dropped_edges", "conditional_targets",
+                                 "targets_without_tf", "targets_dropped", "own_gene_edges"],
+                    "properties": {
+                        "fallback": {"type": "string", "enum": ["drop", "error", "drop_targets"]},
+                        "has_data": {"type": "string"},
+                        "tfs_with_data": {"type": "array"}, "tfs_without_data": {"type": "array"},
+                        "dropped_edges": {"type": "array", "items": {
+                            "type": "object", "required": ["source_id", "target_id"],
+                            "properties": {"source_id": {"type": "string"}, "target_id": {"type": "string"}}}},
+                        "conditional_targets": {"type": "array", "items": {
+                            "type": "object", "required": ["target_id", "lost_tfs", "remaining_tfs"]}},
+                        "targets_without_tf": {"type": "array", "items": {"type": "string"}},
+                        "targets_dropped": {"type": "array", "items": {"type": "string"}},
+                        "conditional_weights": {"type": "string"},
+                        "own_gene_edges": {"type": "array", "items": {
+                            "type": "object", "required": ["source_id", "target_id", "series"]}}}},
         "weight_signs": {"type": "object", "required": ["alpha", "beta"],
                          "properties": {"alpha": {"type": "string"}, "beta": {"type": "string"}}},
         "files": {"type": "array", "items": {"$ref": "#/$defs/file"}},

@@ -58,7 +58,7 @@ def test_round_trip(results, tmp_path):
     rep = check_bundle(b)
     assert rep.ok, rep.errors
     m = _manifest(b)
-    assert m["bundle_schema"] == "1.1" and m["producer"]["tfopt_version"] and m["bundle_id"].startswith("tfopt-")
+    assert m["bundle_schema"] == "1.2" and m["producer"]["tfopt_version"] and m["bundle_id"].startswith("tfopt-")
     assert m["config"]["prediction_transform"] == "clip" and m["seeds"]["start_seed"] == 0
     assert m["seeds"]["base_seed"] == 123 and m["seeds"]["starts"] == [123, 124]
     assert {i["name"]: i["sha256"] for i in m["inputs"]} == {
@@ -205,11 +205,12 @@ def test_manifest_schema_check():
     assert any("input2" in e for e in errors)
 
 
-def test_a_1_0_reader_still_reads_a_1_1_bundle(results, tmp_path):
-    """A minor version only adds: tfopt-vis 0.1.0 checks a newer minor against its 1.0 contract with the version replaced."""
+@pytest.mark.parametrize("version", ["1.0", "1.1"])
+def test_an_older_reader_still_reads_a_1_2_bundle(results, tmp_path, version):
+    """A minor version only adds: tfopt-vis checks a newer minor against its older contract with the version replaced."""
     m = _manifest(make_bundle(results[0].results_dir, out_dir=tmp_path / "b.tfopt"))
-    old, new = load_contract("1.0"), load_contract("1.1")
-    assert validate_manifest(dict(m, bundle_schema="1.0"), old["manifest_schema"]) == []
+    old, new = load_contract(version), load_contract("1.2")
+    assert validate_manifest(dict(m, bundle_schema=version), old["manifest_schema"]) == []
     for group in ("tables", "resim"):
         for name, spec in old[group].items():
             now = {c["name"]: c for c in new[group][name]["columns"]}

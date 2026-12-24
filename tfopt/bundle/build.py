@@ -3,7 +3,7 @@
 A run bundle follows phoskintime-vis's bundle conventions: a folder ``<run>.tfopt/`` (optionally zipped to
 ``<run>.tfopt.zip``) with ``manifest.json`` at the root and the files under ``provenance/``, ``tables/`` (Parquet),
 ``arrays/`` (``.npy``) and ``resim/``. The tables and their columns are defined by the contract
-``contracts/tfopt/1.1/tables.json``; every table is written with the contract's dtypes, and null means missing
+``contracts/tfopt/1.2/tables.json``; every table is written with the contract's dtypes, and null means missing
 (never 0). TFOpt's model: mRNA_i(t) = transform(Σ_TF α_i,TF · (β_TF,0 · X_TF(t) + Σ_s β_TF,s · S_TF,s(t))).
 """
 from __future__ import annotations
@@ -268,14 +268,29 @@ def build_tables(results_dir) -> tuple[dict, dict]:
     t["edge_weights"] = pd.DataFrame({
         "mrna": alpha["mRNA"], "tf": alpha["TF"], "alpha": alpha["Value"], "target_id": alpha["target_id"],
         "source_id": alpha["source_id"], "target_gene": alpha["target_gene"], "tf_gene": alpha["tf_gene"],
-        "network_sign": [sign.get((tf, m)) for tf, m in zip(alpha["TF"], alpha["mRNA"])]})
+        "network_sign": [sign.get((tf, m)) for tf, m in zip(alpha["TF"], alpha["mRNA"])],
+        "conditional": alpha["Conditional"].astype(bool) if "Conditional" in alpha else None})
     entities = sheets["Entities"]
     t["entities"] = pd.DataFrame({c: entities[c] for c in ("table", "input", "id", "gene")})
     t["regulator_weights"] = pd.DataFrame({"tf": beta["TF"], "component": beta["PSite"].map(_site),
                                            "source": beta["Source"] if "Source" in beta else None,
                                            "beta": beta["Value"], "lower": lower, "upper": upper,
                                            "source_id": beta["source_id"], "site_id": beta["site_id"],
-                                           "tf_gene": beta["tf_gene"]})
+                                           "tf_gene": beta["tf_gene"],
+                                           "beta_status": beta["Status"] if "Status" in beta else None})
+    data = run_config.get("tf_data")
+    if data:
+        if data["dropped_edges"]:
+            warnings.append({"code": "tf_data_fallback", "message":
+                             f"tf_data_fallback = {data['fallback']}: {len(data['tfs_without_data'])} TF(s) without "
+                             f"data, {len(data['dropped_edges'])} edge(s) not fitted (manifest tf_data)"})
+        if data["conditional_targets"]:
+            warnings.append({"code": "conditional_weights", "message":
+                             f"{len(data['conditional_targets'])} target(s) lost a TF: " + data["conditional_weights"]})
+        if data["own_gene_edges"]:
+            warnings.append({"code": "own_gene_edges", "message":
+                             f"{len(data['own_gene_edges'])} TF(s) regulate their own gene (manifest "
+                             "tf_data.own_gene_edges)"})
     t["observed"] = _tidy_series(observed, tp)
     t["estimated"] = _tidy_series(estimated, tp)
     t["residuals"] = _tidy_series(sheets["Residuals"], tp)
@@ -689,6 +704,7 @@ def make_bundle(results_dir, out_dir=None, zip=False, max_input_bytes=DEFAULT_MA
             "values": rc["values"],
             "weight_signs": rc["weight_signs"],
             **({"study": rc["study"]} if rc.get("study") else {}),
+            **({"tf_data": rc["tf_data"]} if rc.get("tf_data") else {}),
             "inputs": inputs, "source_inputs": source_inputs,
             "files": sorted(files, key=lambda f: f["path"]),
             "missing": missing,

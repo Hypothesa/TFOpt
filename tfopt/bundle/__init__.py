@@ -1,7 +1,7 @@
 """TFOpt run bundles: one self-contained folder (or zip) per run, with its tables, inputs and provenance.
 
 ``make_bundle(results_dir)`` writes ``<run>.tfopt/`` (and optionally ``<run>.tfopt.zip``) from a results folder;
-``check_bundle(path)`` validates a bundle against the contract (``contracts/tfopt/1.1``; 1.0 bundles are still read) and its manifest hashes.
+``check_bundle(path)`` validates a bundle against the contract (``contracts/tfopt/1.2``; 1.0 and 1.1 bundles are still read) and its manifest hashes.
 The command line is ``tfopt bundle <results_dir>`` and ``tfopt bundle --check <bundle>``. TFOpt's counterpart of
 ``kinopt.bundle``, for the TF model (mRNA targets, TF weights α, TF-component weights β with their Source).
 """

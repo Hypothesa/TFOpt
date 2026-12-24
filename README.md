@@ -86,8 +86,10 @@ See the [Configuration Reference](https://bibymaths.github.io/TFOpt/Documentatio
 `tfopt readout`, `tfopt figures`, `tfopt network`, `tfopt similarity` and `tfopt diagram` analyse a fitted results
 folder without refitting: signed TF contributions, TF protein/phosphosite components, target dominance, regulatory
 loads, fixed-parameter TF-removal sensitivity, the directed TF → mRNA network, the Fréchet distance between observed
-and estimated series, and model diagrams. Missing required signals are reported, never replaced with zeros. gravis,
-Graphviz and pydot (for `network` and `diagram`) are in the optional `viz` environment.
+and estimated series, and model diagrams. Missing required signals are reported, never replaced with zeros. `network` needs gravis
+and `diagram` needs pydot: `pip install "tfopt[viz]"`. `diagram` also needs Graphviz's `dot` program, a system package
+(`apt install graphviz`, `brew install graphviz` or `conda install -c conda-forge graphviz`). In a clone, the Pixi `viz`
+environment has all three.
 
 ## Development
 

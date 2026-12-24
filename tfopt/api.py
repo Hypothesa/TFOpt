@@ -104,6 +104,19 @@ class RunConfig:
         condition (str | None): The condition of the study to fit; required when its data have several.
         fill_gaps (bool): Fill a missing protein or phosphosite value between two measured times by interpolation (PCHIP)
             instead of leaving the series out. mRNA is never filled. Default False.
+        tf_data_fallback (str): A TF without any series (``tfopt.processing.tfdata``): ``drop`` (default: only its
+            edges; the targets keep their other TFs, whose α are flagged as conditional), ``error`` (the run stops)
+            or ``drop_targets`` (every target that loses a TF is left out). KinOpt's ``kinase_data_fallback``.
+        baseline_share (bool): Fit a baseline share b_i per target (``tfopt.local.optcon.baseline``): the part of
+            its mRNA that does not change, with b_i + sum α = 1 and 0 <= b_i <= 1. The reported α sum to 1 over the
+            TFs; b_i is Alpha Values "Baseline Share". Default False (no baseline, as before). KinOpt's
+            ``baseline_share``.
+        alpha_uniform_strength, beta_uniform_strength, derivative_strength (float | None): Optional penalties
+            (``tfopt.local.objfn.penalties``), each off unless set to a number above 0, with no default strength:
+            towards uniform α per target, towards uniform β per TF with several series, and on the difference of the
+            observed and predicted slopes over time. Scaled by ``penalty_scale``, so a strength means the same
+            whatever the size of the changes in the data. KinOpt's names. alpha_uniform_strength is refused with
+            baseline_share.
     """
 
     input1: Path | None = None
@@ -145,6 +158,11 @@ class RunConfig:
     study: Path | None = None
     condition: str | None = None
     fill_gaps: bool = False
+    tf_data_fallback: str = 'drop'
+    baseline_share: bool = False
+    alpha_uniform_strength: float | None = None
+    beta_uniform_strength: float | None = None
+    derivative_strength: float | None = None
 
     def __post_init__(self):
         from tfopt.local.objfn.minfn import PREDICTION_TRANSFORMS
@@ -184,6 +202,16 @@ class RunConfig:
             raise ValueError(f"loss_type {self.loss_type!r} is not supported; choose from 0..6")
         if not isinstance(self.fill_gaps, bool):
             raise ValueError(f'fill_gaps must be true or false, got {self.fill_gaps!r}')
+        from tfopt.processing.tfdata import check_fallback
+        check_fallback(self.tf_data_fallback)
+        if not isinstance(self.baseline_share, bool):
+            raise ValueError(f'baseline_share must be true or false, got {self.baseline_share!r}')
+        from tfopt.local.objfn.penalties import PENALTY_SETTINGS, check_strength
+        for name in PENALTY_SETTINGS:
+            setattr(self, name, check_strength(name, getattr(self, name)))
+        if self.baseline_share and self.alpha_uniform_strength is not None:
+            raise ValueError('alpha_uniform_strength is not available with baseline_share: the uniform shares would '
+                             'include the baseline; set one of them')
         if int(self.n_starts) < 1:
             raise ValueError('n_starts must be at least 1')
         if not float(self.lower_bound) <= float(self.upper_bound):
@@ -370,11 +398,12 @@ def validate(config: RunConfig) -> ValidationReport:
     """`validate_inputs` with the inputs and declarations of a RunConfig."""
     c = config
     if c.study is not None:
-        return _validate(lambda: _prepare(c), c.ms_time_points, c.time_points, c.tf_protein_source, c.ms_alignment)
+        return _validate(lambda: _prepare(c), c.ms_time_points, c.time_points, c.tf_protein_source, c.ms_alignment,
+                         c.tf_data_fallback)
     return validate_inputs(c.input1, c.input3, network=c.network, ids=c.ids, time_unit=c.time_unit,
                            value_type=c.value_type, baseline=c.baseline, ms_time_points=c.ms_time_points,
                            time_points=c.time_points, tf_protein_source=c.tf_protein_source,
-                           ms_alignment=c.ms_alignment, fill_gaps=c.fill_gaps)
+                           ms_alignment=c.ms_alignment, fill_gaps=c.fill_gaps, tf_data_fallback=c.tf_data_fallback)
 
 
 def _prepare(c):
@@ -399,7 +428,8 @@ def _grid_errors(prepared, ms_time_points, time_points) -> list:
 
 def validate_inputs(input1, input3, input4=None, *, ms_time_points=None, time_points=None,
                     tf_protein_source='protein_then_mrna', ms_alignment='by_time', network=None, ids=None,
-                    time_unit=None, value_type=None, baseline=None, fill_gaps=False) -> ValidationReport:
+                    time_unit=None, value_type=None, baseline=None, fill_gaps=False,
+                    tf_data_fallback='drop') -> ValidationReport:
     """Check the inputs before a run: declarations, headers, ids, values, duplicates, coverage and what a run drops.
 
     The inputs are prepared as a run prepares them (``tfopt.processing.prepare``); a missing declaration, a positional
@@ -416,6 +446,7 @@ def validate_inputs(input1, input3, input4=None, *, ms_time_points=None, time_po
         ms_time_points, time_points (list[float] | None): Configured times in minutes, checked against the files.
         tf_protein_source, ms_alignment (str): As the run settings.
         network, ids, time_unit, value_type, baseline, fill_gaps: As the run settings.
+        tf_data_fallback (str): As the run setting; ``error`` makes a TF without data an error, the others a warning.
 
     Returns:
         ValidationReport: Checks, coverage and what a run would skip.
@@ -427,10 +458,11 @@ def validate_inputs(input1, input3, input4=None, *, ms_time_points=None, time_po
             raise ValueError(INPUT4_MESSAGE)
         return prepare_inputs(input1, input3, network, ids=ids, time_unit=time_unit, value_type=value_type,
                               baseline=baseline, fill_gaps=fill_gaps)
-    return _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignment)
+    return _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignment, tf_data_fallback)
 
 
-def _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignment) -> ValidationReport:
+def _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignment,
+              tf_data_fallback='drop') -> ValidationReport:
     """The checks of `validate_inputs` on the tables ``prepare()`` returns."""
     rows = []
 
@@ -485,18 +517,23 @@ def _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignm
     reg = regulation_map(d4)
     targets_rna = set(d3['GeneID'].astype(str).str.strip())
     edges = [(tf, gene) for gene, tfs in reg.items() for tf in tfs]
+    from tfopt.processing.tfdata import error_message, own_gene_note, tf_data_record
+    record = tf_data_record(reg, series.sources, series.excluded, targets_rna, tf_data_fallback)
+    left_out_targets = set(record['targets_dropped'])
     drop = []
     for tf, gene in edges:
         if gene not in targets_rna:
             drop.append((tf, gene, 'target has no input3 row'))
         elif tf not in series.sources:
             drop.append((tf, gene, f"TF has {series.excluded.get(tf, 'no input1 or input3 series')}"))
+        elif gene in left_out_targets:
+            drop.append((tf, gene, 'target lost a TF without data (tf_data_fallback = drop_targets)'))
     dropped_edges = {(tf, g) for tf, g, _ in drop}
     used_edges = [(tf, g) for tf, g in edges if (tf, g) not in dropped_edges]
     targets = sorted({g for _, g in edges})
     targets_used = sorted({g for _, g in used_edges})
     for g in sorted(set(targets) - set(targets_used)):
-        if g in targets_rna:
+        if g in targets_rna and g not in left_out_targets:
             drop.append(('', g, 'target has no regulator with a series'))
     used_tfs = sorted({tf for tf, _ in used_edges})
     kinds = source_counts(series.sources[tf] for tf in used_tfs)
@@ -508,8 +545,20 @@ def _validate(prepare, ms_time_points, time_points, tf_protein_source, ms_alignm
     notes = gap_notes(prepared, series.sources, tf_protein_source)
     add('gaps in TF series', 'warning' if notes else 'ok', len(notes), '; '.join(notes[:10]))
     n_tf_drop = sum(1 for _, _, r in drop if r.startswith('TF '))
-    add('TF without series', 'warning' if n_tf_drop else 'ok', coverage['tfs_excluded'],
-        f'{n_tf_drop} edges dropped' if n_tf_drop else '')
+    if tf_data_fallback == 'error' and record['tfs_without_data']:
+        add('TF without series', 'error', coverage['tfs_excluded'], error_message(record))
+    else:
+        add('TF without series', 'warning' if n_tf_drop else 'ok', coverage['tfs_excluded'],
+            f'{n_tf_drop} edges dropped' if n_tf_drop else '')
+    n_cond = len(record['conditional_targets'])
+    add('targets that lost a TF', 'warning' if n_cond or record['targets_dropped'] else 'ok',
+        n_cond + len(record['targets_dropped']),
+        (f"conditional alpha: {', '.join(t['target_id'] for t in record['conditional_targets'][:10])}" if n_cond else
+         f"left out (tf_data_fallback = drop_targets): {', '.join(record['targets_dropped'][:10])}"
+         if record['targets_dropped'] else ''))
+    own = record['own_gene_edges']
+    add('TFs regulating their own gene', 'warning' if own else 'ok', len(own),
+        '; '.join(own_gene_note(e) for e in own[:10]))
     n_target_drop = sum(1 for _, _, r in drop if r.startswith('target'))
     add('target dropped', 'warning' if n_target_drop else 'ok', n_target_drop,
         ', '.join(sorted({g for _, g, r in drop if r.startswith('target')})[:10]))
@@ -582,6 +631,17 @@ def _sha256(path) -> str:
     return h.hexdigest()
 
 
+def _baseline_record(gene_ids, shares):
+    """run_config.json's ``baseline_share``: what b means, and the targets whose TFs explain almost nothing."""
+    from tfopt.local.optcon.baseline import HIGH_BASELINE, MEANING, high_targets
+    high = high_targets(gene_ids, shares)
+    if high:
+        logger.warning(f"{len(high)} target(s) with a baseline share above {HIGH_BASELINE}: their TFs explain almost "
+                       f"nothing of them: {', '.join(map(str, high[:10]))}")
+    return {'enabled': True, 'meaning': MEANING, 'high_above': HIGH_BASELINE, 'targets_high': [str(g) for g in high],
+            'shares': {str(g): float(b) for g, b in zip(gene_ids, shares)}}
+
+
 def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     """Run the fit with a RunConfig and write the results to ``config.results_dir``.
 
@@ -648,12 +708,39 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     workbook = out_dir / c.out_file
     transform, loss_type = c.prediction_transform, c.loss_type
 
-    (gene_ids, expr_matrix, expr_time_cols, tf_ids, tf_protein, tf_psite_data, tf_psite_labels, tf_time_cols,
-     reg_map, tf_sources) = load_and_filter_data(
-        **model_inputs, source=c.tf_protein_source, alignment=c.ms_alignment,
-        ms_time_points=c.ms_time_points, rna_time_points=c.time_points, with_sources=True)
+    try:
+        (gene_ids, expr_matrix, expr_time_cols, tf_ids, tf_protein, tf_psite_data, tf_psite_labels, tf_time_cols,
+         reg_map, tf_sources, tf_data) = load_and_filter_data(
+            **model_inputs, source=c.tf_protein_source, alignment=c.ms_alignment,
+            ms_time_points=c.ms_time_points, rna_time_points=c.time_points, with_sources=True,
+            tf_data_fallback=c.tf_data_fallback, with_tf_data=True)
+    except ValueError as exc:
+        if (c.tf_data_fallback == 'error' and 'tf_data_fallback' in str(exc)) \
+                or 'No genes with regulators' in str(exc):  # e.g. drop_targets left no target
+            raise InputError(str(exc) + ('' if c.tf_data_fallback != 'drop_targets' else
+                                         ' (tf_data_fallback = drop_targets left out every target that lost a TF)')) \
+                from exc
+        raise
+    from tfopt.processing.tfdata import beta_status, own_gene_note
+    for entry in (*tf_data['tfs_with_data'], *tf_data['tfs_without_data']):
+        entry['gene'] = prepared.genes.get(entry['tf'])
+    if tf_data['conditional_targets']:
+        logger.warning(f"{len(tf_data['conditional_targets'])} target(s) lost a TF without data; their alpha are "
+                       f"conditional: {', '.join(t['target_id'] for t in tf_data['conditional_targets'][:10])}")
+    for edge in tf_data['own_gene_edges']:
+        logger.warning(own_gene_note(edge))
     for note in gap_notes(prepared, tf_sources, c.tf_protein_source):
         logger.warning(f'Gap in a TF series: {note}')
+    # The TFs, edges and sources of the results: with baseline_share the fit has one more TF, a constant series
+    report_tf_ids, report_reg_map, report_sources = tf_ids, reg_map, tf_sources
+    if c.baseline_share:
+        from tfopt.local.optcon.baseline import add_baseline
+        report_reg_map, report_sources = {g: list(t) for g, t in reg_map.items()}, dict(tf_sources)
+        try:
+            tf_ids = add_baseline(tf_ids, tf_protein, tf_psite_data, tf_psite_labels, reg_map, tf_sources, gene_ids,
+                                  len(tf_time_cols))
+        except ValueError as exc:
+            raise InputError(str(exc)) from exc
     fixed_arrays, T_use = prepare_data(gene_ids, expr_matrix, tf_ids, tf_protein, tf_psite_data, tf_psite_labels,
                                        tf_time_cols, reg_map)
     (expression_matrix, regulators, tf_protein_matrix, psite_tensor, n_reg, _, psite_labels_arr,
@@ -662,12 +749,25 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
         get_optimization_parameters(expression_matrix, tf_protein_matrix, n_reg, T_use, psite_labels_arr,
                                     num_psites, c.lower_bound, c.upper_bound, regulators=regulators,
                                     seed=c.start_seed)
+    from tfopt.local.objfn.penalties import SUMMARY_LABELS, build_penalties, strengths_record
+    strengths = strengths_record(c.alpha_uniform_strength, c.beta_uniform_strength, c.derivative_strength)
+    try:
+        penalties = build_penalties(*strengths.values(), expression_matrix=expression_matrix,
+                                    time_points=c.time_points, regulators=regulators, n_reg=n_reg, n_genes=n_genes,
+                                    beta_start_indices=beta_start_indices, num_psites=num_psites, T_use=T_use)
+    except ValueError as exc:
+        raise InputError(str(exc)) from exc
+    if penalties is not None:
+        logger.info('[Penalties] ' + ', '.join(f'{k} = {v}' for k, v in strengths.items() if v is not None)
+                    + f'; scale {penalties.scale:.6g}')
+        if penalties.beta_strength is not None and penalties.n_tfs == 0:
+            logger.warning('beta_uniform_strength: no TF has several series, so the penalty is 0')
     cfg = multistart_config({'method': c.method, 'n_starts': c.n_starts, 'jitter_frac': c.jitter_scale,
                              'seed': c.seed, 'p_random': c.p_random, 'maxiter': c.maxiter, 'tol': c.tol,
                              'n_jobs': c.n_jobs, 'threads_per_worker': c.threads_per_worker,
                              'allow_nonsmooth': c.allow_nonsmooth, 'feasibility_tol': c.feasibility_tol,
                              'acceptance_tol': c.acceptance_tol},
-                            prediction_transform=transform)
+                            prediction_transform=transform, penalties=penalties)
     logger.info(f'[Multistart] method={cfg.method} n_starts={cfg.n_starts} jitter={cfg.jitter_frac} '
                 f'seed={cfg.seed} start_seed={c.start_seed} n_jobs={cfg.n_jobs} '
                 f'threads_per_worker={cfg.threads_per_worker}')
@@ -679,20 +779,44 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
                 f"cv={_get_constraint_violation(result)} start_id={getattr(result, 'start_id', None)}")
     summary = export_multistart_results(all_results)
     summary.to_csv(out_dir / 'multistart_summary.csv', index=False)
-    order = workbook_order([int(np.sum(np.asarray(row) >= 0)) for row in regulators], n_reg, len(x0))
-    save_multistart_solutions_npz(all_results, out_dir / 'multistart_params.npz', order)
+    fit_x = result.x
+    report_layout, shares, stored, start_shares = (regulators, n_reg, beta_start_indices, num_psites), None, \
+        all_results, None
+    if c.baseline_share:  # the results hold the TFs' α (summing to 1) and b; the fit's vector is in the KKT sheets
+        from types import SimpleNamespace
+        from tfopt.local.optcon.baseline import Split
+        split = Split(regulators, n_reg, beta_start_indices, num_psites)
+        report_layout = split.reported_layout(num_psites)
+        parts = [split(r.x) for r in all_results]
+        stored = [SimpleNamespace(x=x, fun=r.fun, success=getattr(r, 'success', False),
+                                  start_id=getattr(r, 'start_id', -1)) for (x, _), r in zip(parts, all_results)]
+        start_shares = np.vstack([b for _, b in parts])
+        report_x, shares = split(fit_x)
+    r_regulators, r_n_reg, r_starts, r_sites = report_layout
+    n_report = r_n_reg * n_genes + int(np.sum(1 + np.asarray(r_sites, dtype=int)))
+    order = workbook_order([int(np.sum(np.asarray(row) >= 0)) for row in r_regulators], r_n_reg, n_report)
+    save_multistart_solutions_npz(stored, out_dir / 'multistart_params.npz', order, baseline_share=start_shares)
     if c.plots:
         plot_multistart_summary_runtime_overlay(out_dir / 'multistart_summary.csv',
                                                 out_path=out_dir / 'multistart_fun_vs_rank_runtime.png',
                                                 figsize=(8, 8))
 
-    final_x, final_alpha, final_beta = postprocess_results(result, n_alpha, n_genes, n_reg, beta_start_indices,
-                                                           num_psites, reg_map, gene_ids, tf_ids, psite_labels_arr,
-                                                           tf_sources)
+    status = {tf: beta_status(1 + int(r_sites[k])) for k, tf in enumerate(report_tf_ids)}
+    report_labels = psite_labels_arr[:len(report_tf_ids)]
+    if c.baseline_share:
+        from types import SimpleNamespace
+        _, final_alpha, final_beta = postprocess_results(SimpleNamespace(x=report_x), r_n_reg * n_genes, n_genes,
+                                                         r_n_reg, r_starts, r_sites, report_reg_map, gene_ids,
+                                                         report_tf_ids, report_labels, report_sources)
+    else:
+        _, final_alpha, final_beta = postprocess_results(result, n_alpha, n_genes, n_reg, beta_start_indices,
+                                                         num_psites, reg_map, gene_ids, tf_ids, psite_labels_arr,
+                                                         tf_sources)
 
-    def objective(x, loss=loss_type):
+    def objective(x, loss=loss_type, with_penalties=True):  # the fitted objective (KKT), or the data loss alone
         return objective_(x, expression_matrix, regulators, tf_protein_matrix, psite_tensor, n_reg, T_use, n_genes,
-                          beta_start_indices, num_psites, loss, prediction_transform=transform)
+                          beta_start_indices, num_psites, loss, prediction_transform=transform,
+                          penalties=penalties if with_penalties else None)
 
     geom_bounds = [(max(lo, 0.), hi) for lo, hi in bounds] if result.method == 'non-negative' else bounds
     geometry = ParameterGeometry(geom_bounds, regulators, beta_start_indices, num_psites, n_genes, n_reg, lin_cons)
@@ -701,14 +825,16 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
     param_labels += [f'beta {tf} {label}' for k, tf in enumerate(tf_ids)
                      for label in [base_row(tf_sources[tf])[0] or 'TF', *psite_labels_arr[k][:num_psites[k]]]]
     eq_labels = [f'sum alpha {gene}' for gene in gene_ids] + [f'sum beta {tf}' for tf in tf_ids]
-    kkt = kkt_report(final_x, objective, geometry, eq_labels=eq_labels, param_labels=param_labels)
+    kkt = kkt_report(fit_x, objective, geometry, eq_labels=eq_labels, param_labels=param_labels)
     logger.info('KKT diagnostics: ' + '; '.join(f"{r.condition} {r.residual:.3g} ({'pass' if r.passed else 'fail'})"
                                                 for r in kkt.conditions.itertuples()))
 
-    predictions = np.asarray(compute_predictions(final_x, regulators, tf_protein_matrix, psite_tensor, n_reg, T_use,
+    predictions = np.asarray(compute_predictions(fit_x, regulators, tf_protein_matrix, psite_tensor, n_reg, T_use,
                                                  n_genes, beta_start_indices, num_psites, transform))
+    penalty_values = {} if penalties is None else \
+        {f'penalty_term_{k}': float(v) for k, v in penalties.terms(fit_x, predictions).items()}
     from tfopt.local.utils.params import prediction_check
-    raw = np.asarray(compute_predictions(final_x, regulators, tf_protein_matrix, psite_tensor, n_reg, T_use, n_genes,
+    raw = np.asarray(compute_predictions(fit_x, regulators, tf_protein_matrix, psite_tensor, n_reg, T_use, n_genes,
                                          beta_start_indices, num_psites, 'none'))  # before the transform
     pred_check = prediction_check(list(gene_ids), raw, logger=logger)
     negative = {'targets': int(pred_check['negative'].sum()), 'time_points': int(pred_check['negative_points'].sum())}
@@ -723,11 +849,15 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
                 'network_non_commercial': net['licences'].get('non_commercial'),
                 'network_no_redistribution': net['licences'].get('no_redistribution'),
                 'time_unit': 'min', 'value_type': 'linear_fc', 'weight_signs': WEIGHT_SIGNS['beta']}
-    save_results_to_excel(gene_ids, tf_ids, final_alpha, final_beta, psite_labels_arr, expression_matrix,
-                          predictions, result.fun, reg_map, filename=workbook, tf_sources=tf_sources,
+    save_results_to_excel(gene_ids, report_tf_ids, final_alpha, final_beta, report_labels, expression_matrix,
+                          predictions, result.fun, report_reg_map, filename=workbook, tf_sources=report_sources,
                           prediction_transform=transform, kkt_report=kkt, method=result.method,
                           prediction_check=pred_check, time_points=c.time_points, genes=prepared.genes,
-                          entities=prepared.entities, metadata=metadata)
+                          entities=prepared.entities, metadata=metadata,
+                          conditional={t['target_id'] for t in tf_data['conditional_targets']}, beta_status=status,
+                          baseline=None if shares is None else dict(zip(gene_ids, shares)),
+                          penalties=None if penalties is None else
+                          {SUMMARY_LABELS[k[len('penalty_term_'):]]: v for k, v in penalty_values.items()})
     if c.fit_analysis and c.plots:
         from tfopt.fitanalysis.helper import Plotter
         plotter = Plotter(workbook, out_dir)
@@ -737,17 +867,18 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
             getattr(plotter, name)()
 
     metrics = fit_metrics(expression_matrix, predictions)
-    data_loss = float(objective(final_x, loss_type if loss_type < 5 else 0))
+    data_loss = float(objective(fit_x, loss_type if loss_type < 5 else 0, with_penalties=False))
     loss_record = {'loss_version': LOSS_VERSION,
                    'penalty_scale': float(penalty_scale(expression_matrix, T_use)) if loss_type in (5, 6) else None}
-    diagnostics = {**loss_record, 'data_fitting_loss': data_loss, 'regularization_loss': result.fun - data_loss,
+    diagnostics = {**loss_record, 'data_fitting_loss': data_loss,
+                   'regularization_loss': result.fun - data_loss - sum(penalty_values.values()), **penalty_values,
                    'constraint_penalty': 0., 'total_penalized_objective': result.penalized_fun,
                    'start_seed': c.start_seed, 'prediction_transform': transform, 'n_starts': cfg.n_starts,
                    'jitter_frac': cfg.jitter_frac, 'seed': cfg.seed, 'n_jobs': cfg.n_jobs,
                    'threads_per_worker': cfg.threads_per_worker, 'success': result.success,
                    'accepted': getattr(result, 'accepted', None), 'message': result.message,
                    'constraint_violation': result.constr_violation, 'method': result.method, **metrics}
-    diagnostics.update(optimality_diagnostics(final_x, objective, geometry))
+    diagnostics.update(optimality_diagnostics(fit_x, objective, geometry))
     diagnostics.update(final_error=result.final_error, runtime_s=result.runtime_s, nit=result.nit,
                        negative_prediction_targets=negative['targets'], **summary_columns(kkt))
     (out_dir / 'diagnostics.json').write_text(json.dumps(diagnostics, indent=2))
@@ -779,10 +910,13 @@ def run(config: RunConfig, progress=None, quiet=False) -> RunResult:
         'values': prepared.values,
         'weight_signs': WEIGHT_SIGNS,
         'genes': prepared.genes,
-        'tf_sources': source_counts(tf_sources.values()),
+        'tf_sources': source_counts(report_sources.values()),
         'gaps': prepared.gaps,
+        'tf_data': tf_data,
+        **({} if shares is None else {'baseline_share': _baseline_record(gene_ids, shares)}),
         'negative_predictions': negative,
-        'loss': {'type': loss_type, 'name': LOSS_TYPES[loss_type], **loss_record},
+        'loss': {'type': loss_type, 'name': LOSS_TYPES[loss_type], **loss_record, **strengths,
+                 'penalties': None if penalties is None else penalties.record()},
         'kkt': {'source': kkt.source, 'passed': kkt.passed, 'conditions': kkt.conditions.to_dict(orient='records')},
     }
     (out_dir / 'run_config.json').write_text(json.dumps(provenance, indent=2, default=str))

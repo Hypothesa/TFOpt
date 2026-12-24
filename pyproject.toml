@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tfopt"
-version = "0.3.3"
+version = "0.4.0"
 description = "Optimization-based estimation of transcription-factor contributions to mRNA time-series expression, with TF activity built from TF protein and phosphosite series."
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -18,7 +18,7 @@ dependencies = [
     # Lower bounds: the versions the release was validated with (pixi.lock). For exact reproduction of published
     # results use pixi.lock; pip install gives compatible versions.
     "numpy>=2.5.4,<3",
-    "pandas>=2.3.3,<3",
+    "pandas>=2.3.3,<4",
     "scipy>=1.18.1,<2",
     "scikit-learn>=1.9.1,<2",
     "jax>=0.4.38,<0.13",
@@ -33,6 +33,7 @@ dependencies = [
     "pyarrow>=19.0.1,<27",
     "jinja2>=3.1.6,<4",
 ]
+
 keywords = ["transcription factor", "gene regulation", "time series", "constrained optimization", "systems biology"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -41,6 +42,16 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+
+[project.optional-dependencies]
+# The model diagrams (`tfopt diagram`, TFOpt.plot_diagram) need pydot and Graphviz's `dot` program, which is not a
+# Python package: install it with your system's package manager or conda. The interactive network (`tfopt network`,
+# TFOpt.page) needs gravis, which needs pkg_resources (setuptools < 81).
+viz = [
+    "pydot>=4.0.1,<5",
+    "gravis>=0.1.0,<0.2",
+    "setuptools>=70,<81",
 ]
 
 [project.urls]

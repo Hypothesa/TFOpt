@@ -75,7 +75,17 @@ TFOpt uses what was measured for each TF, and says so. It never guesses a series
 | Nothing | nothing: the TF and its edges are dropped | |
 
 - **A dropped TF changes the other weights.** The α of its targets still sum to 1, over the TFs that are left. Read them as
-  shares among those TFs. `tfopt validate` lists the dropped edges.
+  shares among those TFs: Alpha Values marks them (`Conditional` true), and so does the bundle (`edge_weights.conditional`).
+  `tfopt validate` lists the dropped edges and the targets that lost a TF.
+- **`tf_data_fallback`** (`--tf-data-fallback`, KinOpt's `kinase_data_fallback`) says what a TF without any series does:
+  `drop` (the default, as above), `error` (the run stops and names the TFs and their targets) or `drop_targets` (every
+  target that loses a TF is left out, so no α is conditional). `run_config.json` and the bundle manifest record what was
+  done (`tf_data`: the TFs with and without data, the edges not fitted, the conditional and the dropped targets).
+- **A TF with one series** (its protein, its mRNA or a single site) has β = 1 by its constraint, not from the data:
+  Beta Values `Status` is `fixed_single_series` for it and `fitted` for a TF with several series
+  (`regulator_weights.beta_status` in the bundle).
+- **A TF that regulates its own gene** is listed (`tfopt validate`, the log, `tf_data.own_gene_edges`). When its series
+  is that gene's mRNA, the model fits the mRNA with itself: read that α with care.
 - **A target without mRNA**, or whose TFs are all dropped, is not fitted.
 - **PhosKinTime can keep other edges.** For a TF without phosphosites in its kinase network it uses the mRNA by default, and drops
   the TF's edges if there is none. TFOpt fits such a TF from its protein or its sites. Compare the two lists of edges before

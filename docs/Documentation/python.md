@@ -59,6 +59,19 @@ fig.savefig("tf_load.png")
 | `.figures()` | The figure files the run wrote, as Paths by their place in the results folder. |
 | `.report_page()` | The run's `report.html`. |
 
-Ids are TFOpt's own: TFs and targets are the canonical accessions of the study. `.plot_diagram()` needs Graphviz
-(`pixi run -e viz`). Without it, the error says so. The class draws on new matplotlib Figures, and never calls `plt.show()`
+Ids are TFOpt's own: TFs and targets are the canonical accessions of the study. `.plot_diagram()` and
+`.plot_constraints()` need pydot and Graphviz's `dot` program, and `.page()` needs gravis. `pip install "tfopt[viz]"`
+installs pydot and gravis. Graphviz is a system package (`apt install graphviz`, `brew install graphviz` or
+`conda install -c conda-forge graphviz`). In a clone, `pixi run -e viz` has all three. Without them, the error says what
+is missing. The class draws on new matplotlib Figures, and never calls `plt.show()`
 or changes the backend.
+
+## Scripts and parallel starts
+
+With `n_jobs` other than 1, the starts run in separate worker processes, which are started fresh (spawn) on every
+platform. TFOpt runs them without your script, including a worker that replaces one that died: a script runs once,
+with or without an `if __name__ == "__main__":` guard, and a notebook works the same way. A frozen application (built
+with PyInstaller, for example) still needs `multiprocessing.freeze_support()`. The workers get only numbers, arrays and
+settings. An object defined in the script itself, such as your own class among the arguments of
+`run_optimizer_multistart`, cannot reach them. TFOpt then stops before starting the workers and names the object. Move
+it to a module, or set `n_jobs = 1`.

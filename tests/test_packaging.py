@@ -12,7 +12,7 @@ from packaging.requirements import Requirement  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text())
 #: Agreed upper bounds: the next major version (jax/jaxlib < 0.13 as KinOpt).
-UPPER = {"numpy": "3", "pandas": "3", "scipy": "2", "scikit-learn": "2", "jax": "0.13", "jaxlib": "0.13",
+UPPER = {"numpy": "3", "pandas": "4", "scipy": "2", "scikit-learn": "2", "jax": "0.13", "jaxlib": "0.13",
          "jaxopt": "1", "matplotlib": "4", "seaborn": "1", "plotly": "8", "openpyxl": "4", "xlsxwriter": "4",
          "networkx": "4", "pyarrow": "27", "jinja2": "4"}
 
@@ -26,6 +26,17 @@ def test_every_dependency_has_a_lower_bound_at_the_validated_version():
         lower = [s.version for s in req.specifier if s.operator == ">="]
         assert lower, f"{name} has no lower bound"
         assert lower[0] == version(name), f"{name}: lower bound {lower[0]}, validated {version(name)}"
+
+
+def test_project_metadata_and_the_viz_extra():
+    """The extras table comes after [project]'s own keys: keys below a table header belong to that table."""
+    project = PYPROJECT["project"]
+    assert project["keywords"] and project["classifiers"] and project["readme"] == "README.md"
+    extras = project["optional-dependencies"]
+    assert set(extras) == {"viz"}
+    assert {Requirement(r).name for r in extras["viz"]} == {"pydot", "gravis", "setuptools"}
+    for r in extras["viz"]:
+        assert [s for s in Requirement(r).specifier if s.operator == ">="], r
 
 
 def test_agreed_upper_bounds():

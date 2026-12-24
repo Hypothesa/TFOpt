@@ -21,6 +21,10 @@ def save_results_to_excel(
         genes=None,
         metadata=None,
         entities=None,
+        conditional=None,
+        beta_status=None,
+        baseline=None,
+        penalties=None,
 ):
     """
     Save the optimization results to an Excel file.
@@ -47,6 +51,12 @@ def save_results_to_excel(
             gains target_id, source_id, target_gene and tf_gene, Beta Values source_id, site_id and tf_gene.
         metadata (dict, optional): Provenance, written as the two-column sheet "Metadata" (key, value).
         entities (DataFrame, optional): The entity table, written as the sheet "Entities".
+        conditional (set, optional): Targets that lost a TF without data (``tfopt.processing.tfdata``): Alpha Values
+            gains "Conditional", true on their rows.
+        beta_status (dict, optional): TF -> ``fitted`` or ``fixed_single_series``: Beta Values gains "Status".
+        baseline (dict, optional): Target -> baseline share b (``tfopt.local.optcon.baseline``; the α given sum to 1
+            over the TFs): Alpha Values gains "Baseline Share" and "Baseline High" (b above HIGH_BASELINE).
+        penalties (dict, optional): Label -> value of the optional penalties at the fit, rows of Optimization Results.
     """
     from tfopt.processing.prepare import entity_id
     from tfopt.processing.timecols import format_time
@@ -83,6 +93,14 @@ def save_results_to_excel(
                                    target_gene=df_alpha["mRNA"].map(genes), tf_gene=df_alpha["TF"].map(genes))
         df_beta = df_beta.assign(source_id=df_beta["TF"], tf_gene=df_beta["TF"].map(genes),
                                  site_id=[entity_id(tf, s) for tf, s in zip(df_beta["TF"], df_beta["PSite"])])
+    if conditional is not None:
+        df_alpha["Conditional"] = df_alpha["mRNA"].isin(set(conditional))
+    if beta_status is not None:
+        df_beta["Status"] = df_beta["TF"].map(beta_status)
+    if baseline is not None:
+        from tfopt.local.optcon.baseline import HIGH_BASELINE
+        df_alpha["Baseline Share"] = df_alpha["mRNA"].map(baseline).astype(float)
+        df_alpha["Baseline High"] = df_alpha["Baseline Share"] > HIGH_BASELINE
 
     # --- Residuals ---
     residuals = expression_matrix - predictions
@@ -102,6 +120,8 @@ def save_results_to_excel(
     metrics = {"Objective Value": float(objective_value), **fit_metrics(expression_matrix, predictions),
                "Prediction transform": prediction_transform,  # I2: transform used in the objective and Estimated
                **({} if method is None else {"Method": method}),  # as KinOpt 0.11's Summary rows
+               **({} if baseline is None else {"Baseline share": "fitted (Alpha Values, Baseline Share)"}),
+               **({} if penalties is None else dict(penalties)),
                **({} if prediction_check is None else
                   {"Targets with a negative prediction": int(prediction_check["negative"].sum())})}
     df_metrics = pd.DataFrame(metrics.items(), columns=["Metric", "Value"])
@@ -191,7 +211,7 @@ def workbook_order(reg_counts, n_reg, n_params):
                  np.arange(n_alpha, n_params)].astype(int)
 
 
-def save_multistart_solutions_npz(all_results, out_path, order=None):
+def save_multistart_solutions_npz(all_results, out_path, order=None, baseline_share=None):
     """
     Saves multistart optimization solutions to a compressed .npz file format.
 
@@ -214,6 +234,8 @@ def save_multistart_solutions_npz(all_results, out_path, order=None):
         order: array of int, optional
             ``workbook_order``'s positions. When given, the file also holds ``params``: every start's α and β in the
             order of the workbook's rows (the layout PhosKinTime reads from a KinOpt run folder).
+        baseline_share: array (start, target), optional
+            Every start's baseline shares (setting ``baseline_share``); stored as ``baseline_share``.
     """
     out_path = Path(out_path)
 
@@ -235,4 +257,5 @@ def save_multistart_solutions_npz(all_results, out_path, order=None):
         success=success,
         start_id=start_id,
         **({} if order is None else {"params": X[:, order]}),
+        **({} if baseline_share is None else {"baseline_share": np.asarray(baseline_share, dtype=float)}),
     )

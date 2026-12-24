@@ -188,7 +188,8 @@ def _data_table(source, name, decl, table, fill_gaps=False):
     times = [parse_time_header(c) for c in cols]
     minutes = [to_minutes(t, decl["time_unit"]) for t in times]
     try:
-        values, bad = _linear(raw[cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float), times,
+        # A copy: fill_gaps writes into it, and under copy-on-write (pandas 3) to_numpy can return a read-only view.
+        values, bad = _linear(raw[cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float, copy=True), times,
                               decl["value_type"], decl["baseline"])
     except ValueError as exc:
         raise ValueError(f"{name}: {exc}") from None

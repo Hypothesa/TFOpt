@@ -18,10 +18,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 #: Version of the bundle schema this TFOpt version writes.
-BUNDLE_SCHEMA = "1.1"
+BUNDLE_SCHEMA = "1.2"
 #: Versions `check_bundle` reads.
-SUPPORTED_SCHEMAS = ("1.0", "1.1")
-#: Folder of the packaged contract (the published copy is contracts/tfopt/1.1 in the repository).
+SUPPORTED_SCHEMAS = ("1.0", "1.1", "1.2")
+#: Folder of the packaged contract (the published copy is contracts/tfopt/<version> in the repository).
 CONTRACT_DIR = Path(__file__).resolve().parent / "contract" / BUNDLE_SCHEMA
 
 

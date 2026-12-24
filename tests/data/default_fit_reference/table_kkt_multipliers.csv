@@ -1,0 +1,11 @@
+kind,index,label,value
+equality,0,sum alpha Z9ZZG1,1.2630684564918229e-07
+equality,1,sum alpha Z9ZZG2,4.2403002220581193e-09
+equality,2,sum alpha Z9ZZG3,4.4371166441070642e-07
+equality,3,sum alpha Z9ZZG4,1.640778024558642e-08
+equality,4,sum beta Z9ZZT1,4.1268648085633301e-08
+equality,5,sum beta Z9ZZT2,2.1179405074178701e-07
+equality,6,sum beta Z9ZZT3,2.857799893230983e-07
+lower,1,alpha Z9ZZG1 padding,0
+upper,0,alpha Z9ZZG1 Z9ZZT1,4.2657606251175111e-16
+upper,1,alpha Z9ZZG1 padding,0

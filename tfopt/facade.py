@@ -235,7 +235,7 @@ class TFOpt:
 
     def page(self, mode="contribution", path=None, min_alpha=0.0, edge_labels=False) -> Path:
         """The interactive TF → mRNA network, as ``tfopt network`` writes it: ``fitanalysis.networks.build_network`` on
-        `contributions` and `knockouts`, then ``render_gravis``. Needs gravis (``pixi run -e viz``).
+        `contributions` and `knockouts`, then ``render_gravis``. Needs gravis (``pip install "tfopt[viz]"``).
 
         Args:
             mode (str): ``contribution``, ``alpha`` or ``knockout``.
@@ -248,7 +248,7 @@ class TFOpt:
         try:
             html = render_gravis(graph, edge_labels=edge_labels)
         except ImportError:
-            raise ImportError("the interactive network needs gravis (pixi run -e viz tfopt network ...)") from None
+            raise ImportError('the interactive network needs gravis: pip install "tfopt[viz]" (in a clone: pixi run -e viz tfopt network ...)') from None
         out = Path(path) if path is not None else self.results_dir / "tfopt_network.html"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(html, encoding="utf-8")
@@ -296,7 +296,8 @@ class TFOpt:
 
     def plot_diagram(self, **options):
         """The model diagram of ``analysis.diagrams.make_tfopt_diagram_dot``, with the β bounds of the fit (else of the
-        folder's settings). Needs Graphviz; without it, that function's error says so. Returns the Figure.
+        folder's settings). Needs pydot (``pip install "tfopt[viz]"``) and Graphviz's ``dot`` program; without them,
+        that function's error says what to install. Returns the Figure.
 
         Args:
             **options: Passed to make_tfopt_diagram_dot (``tf_psites``, ``n_tfs``, ``rankdir``, ``dpi``).
@@ -305,7 +306,7 @@ class TFOpt:
 
     def plot_constraints(self, **options):
         """The constraint diagram of ``analysis.diagrams.make_tfopt_constraints_graph_dot``, drawn as `plot_diagram`.
-        Needs Graphviz. Returns the Figure."""
+        Needs pydot and Graphviz, as `plot_diagram`. Returns the Figure."""
         return self._draw("make_tfopt_constraints_graph_dot", options)
 
     def _draw(self, function, options):

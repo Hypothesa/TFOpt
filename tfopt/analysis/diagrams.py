@@ -2,7 +2,8 @@
 
 Adapted from the two TF-specific functions in KinOpt's former scripts/make_kinopt_diagram.py
 (bibymaths/KinOpt, 78fb06edc2040b8a1716d3917962279c30c7b9c6); formerly TFOpt's scripts/make_tfopt_diagram.py.
-Rendering needs Graphviz and pydot (optional: ``pixi run -e viz``); with ``outfile=None`` the DOT text is returned
+Rendering needs pydot (``pip install "tfopt[viz]"``) and Graphviz's ``dot`` program (a system package; in a clone,
+``pixi run -e viz``); with ``outfile=None`` the DOT text is returned
 without a renderer.
 """
 from pathlib import Path
@@ -27,11 +28,14 @@ def _render_dot(dot_str, outfile, *, fmt='png', engine='dot'):
         raise ValueError('Diagram format must be png, svg or pdf')
     executable = shutil.which(engine)
     if executable is None:
-        raise RuntimeError('Graphviz renderer missing. Use `pixi run -e viz tfopt diagram` or install Graphviz.')
+        raise RuntimeError(f'Graphviz renderer missing: the `{engine}` program of Graphviz is not on the PATH. Install '
+                           'Graphviz with your package manager (apt install graphviz, brew install graphviz, conda '
+                           'install -c conda-forge graphviz); it is not a pip package. In a clone: pixi run -e viz '
+                           'tfopt diagram')
     try:
         import pydot
     except ImportError as exc:
-        raise RuntimeError('pydot is missing; use the optional Pixi viz environment') from exc
+        raise RuntimeError('pydot is missing: pip install "tfopt[viz]" (in a clone: pixi run -e viz)') from exc
     graphs = pydot.graph_from_dot_data(dot_str)
     if not graphs:
         raise ValueError('Unable to parse TFOpt DOT diagram')

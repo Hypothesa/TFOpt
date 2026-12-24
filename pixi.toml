@@ -1,6 +1,6 @@
 [workspace]
 name = "tfopt"
-version = "0.3.3"
+version = "0.4.0"
 description = "Transcription-factor contributions to mRNA expression with JAXopt local optimization"
 authors = ["Philomina Lillie Normann", "Abhinav Mishra"]
 channels = ["conda-forge"]
@@ -11,7 +11,7 @@ platforms = ["linux-64", "osx-64", "osx-arm64"]
 [dependencies]
 python = "3.12.*"
 numpy = ">=1.26,<3"
-pandas = ">=2.2,<3"
+pandas = ">=2.2,<4"
 scipy = "*"
 scikit-learn = "*"
 jax = ">=0.4.35,<0.5"
@@ -42,7 +42,7 @@ pyyaml = "*"
 gravis = ">=0.1.0,<0.2"
 # gravis 0.1 uses pkg_resources, removed from setuptools 81.
 setuptools = ">=70,<81"
-pydot = ">=3,<5"
+pydot = ">=4.0.1,<5"
 graphviz = "*"
 
 [feature.docs.dependencies]

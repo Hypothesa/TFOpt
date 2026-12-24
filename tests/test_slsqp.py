@@ -65,13 +65,17 @@ def test_acceptance_includes_kkt():
 
 
 def test_parallel_starts_bit_identical_to_sequential(problem):
+    # Bit-identical when the sequential run uses as many BLAS threads as each worker (threads_per_worker = 1): with
+    # more threads, a multithreaded BLAS (pip's scipy-openblas) can change the last bits of a sum.
+    threadpoolctl = pytest.importorskip('threadpoolctl')
     from tfopt.local.opt.optrun import run_optimizer_multistart, MultiStartConfig
     p = problem
     out = {}
     for jobs in (1, 2):
         cfg = MultiStartConfig(n_starts=2, seed=5, jitter_frac=0.10, method='scipy-slsqp', tol=1e-10, maxiter=20000,
                                n_jobs=jobs)
-        best, rows = run_optimizer_multistart(p['x0'], p['bounds'], p['cons'], *p['args'], cfg=cfg)
+        with threadpoolctl.threadpool_limits(limits=1):
+            best, rows = run_optimizer_multistart(p['x0'], p['bounds'], p['cons'], *p['args'], cfg=cfg)
         out[jobs] = (best, {r.start_id: r for r in rows})
     for i in (0, 1):
         a, b = out[1][1][i], out[2][1][i]

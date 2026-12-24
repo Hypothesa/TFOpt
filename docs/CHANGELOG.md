@@ -6,6 +6,30 @@ All notable changes to **TFOpt** are documented here. Release notes for users ar
 This changelog is generated from the Git history with [git-cliff](https://git-cliff.org).
 
 
+## 0.4.0 - 2026-12-24
+
+
+### Added
+
+- Mark conditional alpha and unfitted beta; tf_data_fallback; own-gene edges (#26, KinOpt #22)
+- Optional baseline share per target (baseline_share; KinOpt #22 step 3)
+- Optional penalties towards uniform alpha, uniform beta and on the time derivative (KinOpt #22 step 4)
+
+### Fixed
+
+- Pandas 3, workers without the calling script, the viz extra, the RNA-grid error (#28, #29)
+- Review of the 0.4.0 branch
+- Review of #26/#22 (TF sources without the baseline, clean errors, penalty_term_* keys, docs)
+
+### Documentation
+
+- **release:** Version 0.4.0, release notes and changelog; the 0.3.3 DOI
+
+### Tests
+
+- Parallel and sequential starts are bit-identical with one BLAS thread
+- A default fit gives the values of 0.3.3 (alpha, beta, objective, every bundle table)
+
 ## 0.3.3 - 2026-12-24
 
 
@@ -18,6 +42,7 @@ This changelog is generated from the Git history with [git-cliff](https://git-cl
 ### Documentation
 
 - Use it from Python (tfopt.TFOpt), and ptmcurve bundle layers in Inputs
+- **release:** Version 0.3.3, release notes and changelog; the 0.3.2 DOI
 
 ## 0.3.2 - 2026-12-22
 

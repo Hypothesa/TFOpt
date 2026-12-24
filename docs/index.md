@@ -77,7 +77,11 @@ kept for scripts in a clone. See [Processing & Mapping](Documentation/processing
 
 ```bash
 pip install tfopt       # or, in a clone: pixi install
+pip install "tfopt[viz]"   # adds pydot and gravis for the diagrams and the network page
 ```
+
+The diagrams also need Graphviz's `dot` program, which is a system package (`apt install graphviz`, `brew install graphviz`
+or `conda install -c conda-forge graphviz`).
 
 ---
 

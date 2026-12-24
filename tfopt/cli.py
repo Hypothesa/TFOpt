@@ -40,6 +40,11 @@ def _add_study(p):
     p.add_argument('--condition', default=None, help='condition of the study to fit (needed if it has several)')
     p.add_argument('--fill-gaps', action='store_true',
                    help='fill a missing protein or phosphosite value between two measured times by interpolation')
+    p.add_argument('--tf-data-fallback', choices=('drop', 'error', 'drop_targets'), default=None,
+                   help='a TF without any series: drop its edges (default), stop (error), or leave out every target '
+                        'that loses a TF (drop_targets)')
+    p.add_argument('--baseline-share', action='store_true',
+                   help='fit a baseline share per target: the part of its mRNA that does not change')
 
 
 def _config(args, given):
@@ -49,6 +54,10 @@ def _config(args, given):
         given['condition'] = args.condition
     if args.fill_gaps:
         given['fill_gaps'] = True
+    if getattr(args, 'tf_data_fallback', None) is not None:
+        given['tf_data_fallback'] = args.tf_data_fallback
+    if getattr(args, 'baseline_share', False):
+        given['baseline_share'] = True
     if args.study is not None and args.config is None:
         return api.load_study(args.study, **given)
     if args.study is not None:
@@ -265,7 +274,7 @@ def _network(args) -> int:
     try:
         page = render_gravis(graph, edge_labels=args.edge_labels)
     except ImportError:
-        print('error: the interactive network needs gravis (pixi run -e viz tfopt network ...)', file=sys.stderr)
+        print('error: the interactive network needs gravis: pip install "tfopt[viz]" (in a clone: pixi run -e viz tfopt network ...)', file=sys.stderr)
         return 1
     out = args.out or args.results_dir / 'tfopt_network.html'
     out.write_text(page, encoding='utf-8')

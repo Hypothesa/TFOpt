@@ -1,0 +1,8 @@
+node,kind,label,degree
+tf::Z9ZZT1,TF,Z9ZZT1,3
+target::Z9ZZG1,mRNA,Z9ZZG1,1
+target::Z9ZZG2,mRNA,Z9ZZG2,2
+tf::Z9ZZT2,TF,Z9ZZT2,3
+target::Z9ZZG3,mRNA,Z9ZZG3,2
+tf::Z9ZZT3,TF,Z9ZZT3,1
+target::Z9ZZG4,mRNA,Z9ZZG4,2

@@ -19,9 +19,9 @@ command line, the library and the GUI give identical results.
 | `tfopt bundle --check BUNDLE` | Validates a bundle (folder or zip) against the contract and its hashes; exit status 1 if invalid | `tfopt.bundle.check_bundle` |
 | `tfopt readout RESULTS_DIR [--out DIR] [options]` | Writes every regulatory readout table (edge contributions, TF removal effects, dominance, load, β bound pressure, ...) as CSV | `tfopt.analysis.network_readout` |
 | `tfopt figures RESULTS_DIR [--out DIR] [--readout-dir DIR] [--formats png svg pdf]` | Draws the readout figures (TF load, dominance, removal effects, signed edges, fit quality) | `tfopt.fitanalysis.figures.make_figures` |
-| `tfopt network RESULTS_DIR [--out HTML] [--mode contribution\|alpha\|knockout]` | Writes the TF → mRNA network as a self-contained interactive HTML page (needs gravis: `pixi run -e viz`) | `tfopt.fitanalysis.networks` |
+| `tfopt network RESULTS_DIR [--out HTML] [--mode contribution\|alpha\|knockout]` | Writes the TF → mRNA network as a self-contained interactive HTML page (needs gravis: `pip install "tfopt[viz]"`, or `pixi run -e viz` in a clone) | `tfopt.fitanalysis.networks` |
 | `tfopt similarity RESULTS_DIR [--out CSV] [--raw-time]` | Writes the discrete Fréchet distance between observed and estimated series per target, and a summary | `tfopt.analysis.curve_similarity` |
-| `tfopt diagram [STUDY] [--config PATH] [--out DIR] [--psites 0,2] [--format png]` | Draws the model diagram and the constraint diagram with the configured β bounds (needs Graphviz and pydot: `pixi run -e viz`) | `tfopt.analysis.diagrams` |
+| `tfopt diagram [STUDY] [--config PATH] [--out DIR] [--psites 0,2] [--format png]` | Draws the model diagram and the constraint diagram with the configured β bounds (needs pydot, from `pip install "tfopt[viz]"`, and Graphviz's `dot` program, a system package; `pixi run -e viz` in a clone has both) | `tfopt.analysis.diagrams` |
 | `tfopt app [options]` | Starts the GUI (as `tfopt-app`) | `tfopt.app` |
 | `tfopt --version` | Prints the version | `tfopt.__version__` |
 
@@ -57,6 +57,8 @@ applies the options given on the command line:
 | `--tf-protein-source` | `tf_protein_source` | `protein_then_mrna` (default), `mrna`, `legacy_first_site` (control only) |
 | `--ms-alignment` | `ms_alignment` | `by_time` (default), `legacy_position` (control only) |
 | `--fill-gaps` | `fill_gaps` | fill a missing protein or phosphosite value between two measured times; see [Inputs](inputs.md#missing-data) |
+| `--tf-data-fallback` | `tf_data_fallback` | `drop` (default), `error`, `drop_targets`; see [Inputs](inputs.md#missing-data) |
+| `--baseline-share` | `baseline_share` | fit a baseline share per target; see [Configuration](configuration.md#baseline-share-and-penalties) |
 | `--n-jobs` | parallel workers | integer (-1: all cores) |
 | `--no-plots`, `--no-fit-analysis`, `--no-report`, `--no-bundle` | skip the plots, the fit-analysis figures, the report and LaTeX tables, the run bundle | |
 

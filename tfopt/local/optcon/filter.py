@@ -3,7 +3,8 @@ from tfopt.local.utils.iodata import load_regulation, load_expression_data, load
 
 
 def load_and_filter_data(*, input1=None, input3=None, input4=None, source=None, ms_time_points=None,
-                         rna_time_points=None, alignment=None, with_sources=False):
+                         rna_time_points=None, alignment=None, with_sources=False, tf_data_fallback='drop',
+                         with_tf_data=False):
     """
     Load and filter data for the optimization problem.
 
@@ -11,6 +12,8 @@ def load_and_filter_data(*, input1=None, input3=None, input4=None, source=None, 
     base series are dropped with their edges, and every mRNA fallback and dropped edge is logged (T6).
     With ``with_sources`` a tenth element is returned: TF -> "protein" | "mrna" | "first_site", or the
     label of its first site for a TF that has only sites (that site is then its series in ``tf_protein``).
+    ``tf_data_fallback`` says what happens to a TF without any series (``tfopt.processing.tfdata``: ``drop``, the
+    default, ``error`` or ``drop_targets``); with ``with_tf_data`` the record of it is returned last.
 
     Returns:
         - gene_ids (list): List of gene IDs.
@@ -33,6 +36,15 @@ def load_and_filter_data(*, input1=None, input3=None, input4=None, source=None, 
     reg_map = load_regulation(*([] if input4 is None else [input4]))
     targets = set(gene_ids)
     log_tf_sources(series, {gene: tfs for gene, tfs in reg_map.items() if gene in targets})
+    from tfopt.processing.tfdata import error_message, tf_data_record
+    tf_data = tf_data_record(reg_map, series.sources, series.excluded, targets, tf_data_fallback)
+    if tf_data_fallback == 'error' and tf_data['tfs_without_data']:
+        raise ValueError(error_message(tf_data))
+    import logging
+    for gene in tf_data['targets_dropped']:
+        logging.getLogger('tfopt.series').warning(
+            'Target %s excluded (tf_data_fallback = drop_targets): it lost TF(s) without data', gene)
+        reg_map[gene] = []
 
     # Filter genes: only keep those with at least one regulator.
     filtered_indices = [i for i, gene in enumerate(gene_ids) if any(tf in tf_ids for tf in reg_map.get(gene, []))]
@@ -65,7 +77,9 @@ def load_and_filter_data(*, input1=None, input3=None, input4=None, source=None, 
     result = (gene_ids, expr_matrix, expr_time_cols, tf_ids, tf_protein, tf_psite_data, tf_psite_labels, tf_time_cols,
               reg_map)
     if with_sources:
-        return (*result, {tf: series.sources[tf] for tf in tf_ids})
+        result = (*result, {tf: series.sources[tf] for tf in tf_ids})
+    if with_tf_data:
+        result = (*result, tf_data)
     return result
 
 

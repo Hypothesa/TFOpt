@@ -105,7 +105,9 @@ refuse them unless `allow_nonsmooth = true`.
 The first start is the starting values (drawn with `start_seed`); every further start is drawn from one generator
 seeded with `seed`: with probability `p_random` uniformly within the bounds, otherwise by jittering the starting
 values (`jitter_scale`), then projected onto the feasible set. Starts run in parallel worker processes (`n_jobs`,
-`threads_per_worker`); each start keeps its draw, so parallel results are identical to sequential ones. The workers
+`threads_per_worker`); each start keeps its draw. Parallel and sequential results are bit-identical when the
+sequential run uses as many BLAS threads as each worker (one, by default: for example `OPENBLAS_NUM_THREADS=1`).
+With more BLAS threads, a multithreaded BLAS can change the last bits (about 1e-16) of a result. The workers
 are started without the calling script, so a script needs no `if __name__ == "__main__":` guard (see
 [Use it from Python](python.md#scripts-and-parallel-starts)).
 
